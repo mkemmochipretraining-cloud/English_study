@@ -333,14 +333,14 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
     <div class="deck-row">
       Deck
       <select id="deck-select" onchange="setDeck(this.value)">
-        <option value="all">All (Built-in + Memo)</option>
-        <option value="builtin">Built-in only</option>
+        <option value="today">今日の 50 語（新しい単語）</option>
+        <option value="unknown">わからなかった単語の復習</option>
         <option value="memo">HelloTalk Memo only</option>
       </select>
       <span id="deck-count" style="margin-left:auto"></span>
     </div>
     <div class="vocab-card" id="vocab-card" onclick="revealVocab()"></div>
-    <div class="vocab-btns">
+    <div class="vocab-btns" id="vocab-btns">
       <button class="btn btn-d" onclick="markVocab('hard')">Hard</button>
       <button class="btn btn-o" onclick="markVocab('ok')">OK</button>
       <button class="btn btn-g" onclick="markVocab('easy')">Easy</button>
@@ -349,6 +349,8 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
       <div class="card-title">Session Stats</div>
       <div class="stats" id="vocab-stats"></div>
     </div>
+    <div class="section">わからなかった単語 <span id="unknown-count" style="font-size:0.8rem;color:var(--text-dim)"></span></div>
+    <div class="card"><div id="unknown-list"></div></div>
   </div>
 
   <!-- HELLOTALK MEMO -->
@@ -498,8 +500,11 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
 <!-- Bottom Nav -->
 <nav class="bottom-nav" id="bottom-nav"></nav>
 
+<script src="vocab_data.js"></script>
 <script>
-const today = () => new Date().toISOString().slice(0,10);
+// 日付は端末の現地時間で（toISOString は UTC なので日本だと朝 9 時まで前日扱いになる）
+const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+const today = () => ymd(new Date());
 function load(k,fb){try{return JSON.parse(localStorage.getItem('eng_'+k))||fb}catch{return fb}}
 function save(k,d){localStorage.setItem('eng_'+k,JSON.stringify(d))}
 
@@ -717,7 +722,7 @@ let entries = load('entries', []);
 let netas = load('netas', []);
 let memos = load('memos', []);
 let vocabState = load('vocabState', {});
-let deckMode = load('deckMode', 'all');
+let deckMode = load('deckMode', 'today');
 let VOCAB_DECK = [];
 let currentGrammarIdx = load('grammarIdx', 0);
 let currentVocabIdx = 0;
@@ -747,7 +752,7 @@ function renderToday() {
   const grammarDone = todayEntries.some(e => e.type === 'grammar');
   const writingDone = todayEntries.some(e => e.type === 'business');
   const vocabToday = load('vocabToday_' + d, {total:0, hard:0, ok:0, easy:0});
-  const vocabDone = vocabToday.total >= 10;
+  const vocabDone = vocabToday.total >= VOCAB_PER_DAY;
   const memoToday = memos.filter(m => m.date === d).length;
   const quizToday = quizDates().filter(x => x === d).length;
   const netaToday = load('netaToday_' + d, {total:0}).total + netas.filter(n => n.date === d).length;
@@ -770,7 +775,7 @@ function renderToday() {
   for (let i = 0; i < 7; i++) {
     const date = new Date(now);
     date.setDate(date.getDate() - dayOfWeek + i);
-    const ds = date.toISOString().slice(0,10);
+    const ds = ymd(date);
     const done = entries.some(e => e.date === ds) || memos.some(m => m.date === ds) || quizDates().includes(ds)
       || netas.some(n => n.date === ds) || load('netaToday_' + ds, {total:0}).total > 0;
     const isToday = ds === d;
@@ -862,6 +867,11 @@ function saveWriting() {
 }
 
 // --- VOCAB ---
+// 全単語 = 元の 50 語 + vocab_data.js の追加分（この順に「新しい単語」として出す）
+const VOCAB_PER_DAY = 50;
+const VOCAB_ALL = VOCAB_DATA.concat(typeof VOCAB_EXTRA !== 'undefined' ? VOCAB_EXTRA : []);
+let vocabNotes = load('vocabNotes', {});   // word -> {myEx}
+
 function memoCards() {
   return memos.filter(m => m.en).map(m => ({
     word: m.en,
@@ -871,10 +881,39 @@ function memoCards() {
     cat: 'memo', fav: !!m.fav, memoId: m.id
   }));
 }
+const VOCAB_INDEX = new Map(VOCAB_ALL.map(v => [v.word, v]));
+function vocabByWord(w) {
+  return VOCAB_INDEX.get(w) || memoCards().find(v => v.word === w) || null;
+}
+// すでに出した語 = 練習したことがある語 + これまでの日に割り当てた語
+function vocabSeenSet() {
+  const seen = new Set(Object.keys(load('vocabState', {})));
+  Object.values(load('vocabDays', {})).forEach(ws => ws.forEach(w => seen.add(w)));
+  return seen;
+}
+// 今日の 50 語。その日に初めて開いたとき「まだ出していない語」の先頭から決め、その日は固定する
+function todayWords() {
+  const days = load('vocabDays', {});
+  const d = today();
+  if (days[d]) return days[d];
+  const seen = vocabSeenSet();
+  const picked = VOCAB_ALL.filter(v => !seen.has(v.word)).slice(0, VOCAB_PER_DAY).map(v => v.word);
+  days[d] = picked;
+  save('vocabDays', days);
+  return picked;
+}
+function todayDone() { return load('vocabDone_' + today(), []); }
+// わからなかった単語 = Hard を押したことがあり、まだ「覚えた」にしていない語（新しく Hard にした順）
+function unknownWords() {
+  const state = load('vocabState', {});
+  return Object.keys(state).filter(w => state[w].hard > 0 && !state[w].cleared)
+    .sort((a, b) => (state[b].lastHard || state[b].last) - (state[a].lastHard || state[a].last));
+}
 function getDeck() {
-  if (deckMode === 'builtin') return VOCAB_DATA.slice();
   if (deckMode === 'memo') return memoCards();
-  return VOCAB_DATA.concat(memoCards());
+  if (deckMode === 'unknown') return unknownWords().map(vocabByWord).filter(Boolean);
+  const done = new Set(todayDone());
+  return todayWords().filter(w => !done.has(w)).map(vocabByWord).filter(Boolean);
 }
 function setDeck(mode) {
   deckMode = mode;
@@ -885,17 +924,22 @@ function setDeck(mode) {
 }
 function buildVocabQueue() {
   VOCAB_DECK = getDeck();
-  const state = load('vocabState', {});
-  const scored = VOCAB_DECK.map((v, i) => {
-    const s = state[v.word] || {hard:0, ok:0, easy:0, last:0};
-    const weight = 10 + s.hard * 3 - s.easy * 2 + (v.fav ? 5 : 0) + (v.cat === 'memo' ? 2 : 0);
-    return {idx: i, weight: Math.max(1, weight), last: s.last};
-  });
-  scored.sort((a, b) => b.weight - a.weight || a.last - b.last);
-  vocabQueue = scored.map(s => s.idx);
+  if (deckMode === 'today') {            // 今日の分は決めた順のまま、1 周で終わる
+    vocabQueue = VOCAB_DECK.map((_, i) => i);
+  } else {
+    const state = load('vocabState', {});
+    const scored = VOCAB_DECK.map((v, i) => {
+      const s = state[v.word] || {hard:0, ok:0, easy:0, last:0};
+      const weight = 10 + s.hard * 3 - s.easy * 2 + (v.fav ? 5 : 0) + (v.cat === 'memo' ? 2 : 0);
+      return {idx: i, weight: Math.max(1, weight), last: s.last};
+    });
+    scored.sort((a, b) => b.weight - a.weight || a.last - b.last);
+    vocabQueue = scored.map(s => s.idx);
+  }
   currentVocabIdx = 0;
 }
 function startVocab() {
+  if (!['today', 'unknown', 'memo'].includes(deckMode)) { deckMode = 'today'; save('deckMode', deckMode); }
   vocabSession = {total:0, hard:0, ok:0, easy:0};
   const sel = document.getElementById('deck-select');
   if (sel) sel.value = deckMode;
@@ -903,28 +947,48 @@ function startVocab() {
   renderVocabCard();
 }
 function renderVocabCard() {
-  if (!vocabQueue.length || currentVocabIdx >= vocabQueue.length) buildVocabQueue();
+  // 復習とメモのデッキは何周でも回す。今日の 50 語は 1 周で終わり
+  if (deckMode !== 'today' && (!vocabQueue.length || currentVocabIdx >= vocabQueue.length)) buildVocabQueue();
   const card = document.getElementById('vocab-card');
+  const btns = document.getElementById('vocab-btns');
   const countEl = document.getElementById('deck-count');
-  if (countEl) countEl.textContent = `${VOCAB_DECK.length} cards`;
-  if (!VOCAB_DECK.length) {
+  const total = deckMode === 'today' ? todayWords().length : VOCAB_DECK.length;
+  if (countEl) {
+    const seen = deckMode === 'today' ? vocabSeenSet() : null;
+    countEl.textContent = seen ? `未出題 ${VOCAB_ALL.filter(v => !seen.has(v.word)).length} 語` : `${total} cards`;
+  }
+  renderUnknownList();
+  renderVocabStats();
+  const v = VOCAB_DECK[vocabQueue[currentVocabIdx]];
+  if (!v) {
     card.className = 'vocab-card';
-    card.innerHTML = '<div class="empty">このデッキにはカードがありません。<br>Memo タブで単語・フレーズを記録すると<br>ここでフラッシュカードとして復習できます。</div>';
+    btns.style.display = 'none';
     document.getElementById('vocab-progress').textContent = '';
-    renderVocabStats();
+    if (deckMode === 'today') {
+      const unk = unknownWords().length;
+      card.innerHTML = total
+        ? `<div class="empty" style="color:var(--green)">今日の ${total} 語は完了です！<br>また明日、新しい ${VOCAB_PER_DAY} 語が出ます。</div>
+           ${unk ? `<button class="btn btn-d btn-sm" onclick="event.stopPropagation();setDeck('unknown')">わからなかった単語（${unk}）を復習</button>` : ''}`
+        : '<div class="empty">用意した単語はすべて出し終わりました。</div>';
+    } else if (deckMode === 'unknown') {
+      card.innerHTML = '<div class="empty">わからなかった単語はありません。<br>Hard を押した単語がここに集まります。</div>';
+    } else {
+      card.innerHTML = '<div class="empty">このデッキにはカードがありません。<br>Memo タブで単語・フレーズを記録すると<br>ここでフラッシュカードとして復習できます。</div>';
+    }
     return;
   }
-  const v = VOCAB_DECK[vocabQueue[currentVocabIdx]];
+  btns.style.display = '';
+  const myEx = (vocabNotes[v.word] || {}).myEx;
   card.className = 'vocab-card';
   card.innerHTML = `
     <div class="vc-word">${escHtml(v.word)}</div>
     <div class="vc-type">${escHtml(v.type)} <span class="tag ${v.cat === 'tech' ? 'tag-tech' : v.cat === 'biz' ? 'tag-biz' : v.cat === 'memo' ? 'tag-memo' : 'tag-daily'}">${v.cat}</span></div>
     <div class="vc-meaning">${escHtml(v.meaning)}</div>
-    <div class="vc-example">${v.example ? '"' + escHtml(v.example) + '"' : ''}</div>
+    <div class="vc-example">${v.example ? '"' + escHtml(v.example) + '"' : ''}${myEx ? '<br><span style="color:var(--accent)">自分の例文: ' + escHtml(myEx) + '</span>' : ''}</div>
     <div class="vc-hint">Tap to reveal</div>
   `;
-  document.getElementById('vocab-progress').textContent = `${currentVocabIdx + 1} / ${VOCAB_DECK.length}`;
-  renderVocabStats();
+  const doneBefore = deckMode === 'today' ? total - VOCAB_DECK.length : 0;
+  document.getElementById('vocab-progress').textContent = `${doneBefore + currentVocabIdx + 1} / ${total}`;
 }
 function revealVocab() {
   document.getElementById('vocab-card').classList.add('revealed');
@@ -935,8 +999,11 @@ function markVocab(level) {
   if (!v) return;
   const state = load('vocabState', {});
   if (!state[v.word]) state[v.word] = {hard:0, ok:0, easy:0, last:0};
-  state[v.word][level]++;
-  state[v.word].last = Date.now();
+  const s = state[v.word];
+  s[level]++;
+  s.last = Date.now();
+  if (level === 'hard') { s.lastHard = s.last; delete s.cleared; }
+  if (level === 'easy' && deckMode === 'unknown') s.cleared = true;   // 復習で Easy → 一覧から外す
   save('vocabState', state);
 
   vocabSession.total++;
@@ -947,6 +1014,10 @@ function markVocab(level) {
   todayVocab.total++;
   todayVocab[level]++;
   save('vocabToday_' + d, todayVocab);
+  if (deckMode === 'today') {
+    const done = todayDone();
+    if (!done.includes(v.word)) { done.push(v.word); save('vocabDone_' + d, done); }
+  }
 
   currentVocabIdx++;
   renderVocabCard();
@@ -958,6 +1029,37 @@ function renderVocabStats() {
     <div class="stat"><div class="sv" style="color:var(--orange)">${vocabSession.ok}</div><div class="sl">OK</div></div>
     <div class="stat"><div class="sv" style="color:var(--green)">${vocabSession.easy}</div><div class="sl">Easy</div></div>
   `;
+}
+// わからなかった単語の一覧: 意味・例文・自分の例文（書ける）・覚えたボタン
+function renderUnknownList() {
+  const el = document.getElementById('unknown-list');
+  if (!el) return;
+  const words = unknownWords();
+  const state = load('vocabState', {});
+  document.getElementById('unknown-count').textContent = words.length ? `${words.length} 語` : '';
+  if (!words.length) { el.innerHTML = '<div class="empty">Hard を押した単語が、ここに意味と例文つきで集まります。</div>'; return; }
+  el.innerHTML = words.map(w => {
+    const v = vocabByWord(w) || {word: w, type: '', meaning: '', example: ''};
+    const myEx = (vocabNotes[w] || {}).myEx || '';
+    return `<div class="neta-row">
+      <div class="nr-en">${escHtml(v.word)} <span style="font-weight:400;font-size:0.75rem;color:var(--text-dim)">${escHtml(v.type || '')}</span></div>
+      <div class="nr-ja" style="color:var(--green)">${escHtml(v.meaning || '')}</div>
+      ${v.example ? `<div class="nr-ja" style="font-style:italic">"${escHtml(v.example)}"</div>` : ''}
+      <textarea rows="1" style="margin:6px 0 4px;font-size:0.85rem" placeholder="自分の例文を書く（任意）" data-word="${escHtml(w)}" onchange="saveVocabNote(this.dataset.word, this.value)">${escHtml(myEx)}</textarea>
+      <div class="nr-meta"><span>Hard ${(state[w] || {}).hard || 0} 回</span>
+        <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-word="${escHtml(w)}" onclick="clearUnknown(this.dataset.word)">覚えた</button></div>
+    </div>`;
+  }).join('');
+}
+function saveVocabNote(word, text) {
+  const t = text.trim();
+  if (t) vocabNotes[word] = {myEx: t}; else delete vocabNotes[word];
+  save('vocabNotes', vocabNotes);
+}
+function clearUnknown(word) {
+  const state = load('vocabState', {});
+  if (state[word]) { state[word].cleared = true; save('vocabState', state); }
+  if (deckMode === 'unknown') startVocab(); else renderUnknownList();
 }
 
 // --- HELLOTALK MEMO ---
@@ -1039,7 +1141,7 @@ function filteredMemos() {
 function renderMemoStats() {
   const d = today();
   const w = new Date(); w.setDate(w.getDate() - 6);
-  const ws = w.toISOString().slice(0,10);
+  const ws = ymd(w);
   document.getElementById('memo-stats').innerHTML = `
     <div class="stat"><div class="sv">${memos.length}</div><div class="sl">Total</div></div>
     <div class="stat"><div class="sv" style="color:var(--accent)">${memos.filter(m => m.date === d).length}</div><div class="sl">Today</div></div>
@@ -1201,7 +1303,7 @@ const FEATURES = [
   {id:'p-grammar', nav:'文法',   label:'文法ライティング',      sub:'文法トピックで英作文',        icon:'grammar', color:'var(--accent)',   bg:'#d8eadc'},
   {id:'p-writing', nav:'業務',   label:'業務英語',             sub:'シナリオ別ビジネス英作文',     icon:'biz',     color:'var(--orange)',   bg:'#f2e0cb'},
   {id:'p-neta',    nav:'ネタ',   label:'持ちネタ',             sub:'型で書いて、口に出す練習',     icon:'neta',    color:'var(--yellow)',   bg:'#f1e4c2'},
-  {id:'p-vocab',   nav:'単語',   label:'単語フラッシュカード',   sub:'内蔵語彙 + 自分のメモ',       icon:'vocab',   color:'var(--green)',    bg:'#dcebd2'},
+  {id:'p-vocab',   nav:'単語',   label:'単語フラッシュカード',   sub:'毎日新しい 50 語 + わからなかった単語',       icon:'vocab',   color:'var(--green)',    bg:'#dcebd2'},
   {id:'p-quiz',    nav:'クイズ', label:'文法クイズ',            sub:'6週間の文法問題',            icon:'quiz',    color:'var(--purple)',   bg:'#e6e0f2'},
   {id:'p-log',     nav:'ログ',   label:'学習ログ',              sub:'書いた英作文の履歴',          icon:'log',     color:'var(--text-dim)', bg:'#ece3d0'},
 ];
@@ -1230,7 +1332,7 @@ function buildPanelHeads() {
 function featureBadge(id) {
   if (id === 'p-hello')   return memos.length ? memos.length + ' 件' : '';
   if (id === 'p-log')     return entries.length ? entries.length + ' 件' : '';
-  if (id === 'p-vocab')   return getDeck().length + ' 枚';
+  if (id === 'p-vocab')   return VOCAB_ALL.length + ' 語';
   if (id === 'p-quiz')    return quizDoneWeeks() + ' / 6 週';
   if (id === 'p-grammar') return GRAMMAR_TOPICS.length + ' topics';
   if (id === 'p-writing') return SCENARIOS.length + ' 場面';
@@ -1841,7 +1943,7 @@ document.addEventListener('input', e => {
 
 // --- EXPORT/IMPORT ---
 function exportData() {
-  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), exportedAt: new Date().toISOString()};
+  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), vocabDays: load('vocabDays',{}), vocabNotes, exportedAt: new Date().toISOString()};
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d,null,2)], {type:'application/json'}));
   a.download = `english_backup_${today()}.json`; a.click();
@@ -1856,6 +1958,8 @@ function importData() {
     if (d.vocabState) save('vocabState', d.vocabState);
     if (Array.isArray(d.netas)) { netas = d.netas; save('netas', netas); }
     if (d.netaState) save('netaState', d.netaState);
+    if (d.vocabDays) save('vocabDays', d.vocabDays);
+    if (d.vocabNotes) { vocabNotes = d.vocabNotes; save('vocabNotes', vocabNotes); }
     if (d.grammarIdx != null) { currentGrammarIdx = d.grammarIdx; save('grammarIdx', currentGrammarIdx); }
     renderToday();
   } catch { alert('Invalid file'); } }; r.readAsText(e.target.files[0]); }; input.click();
