@@ -12,7 +12,7 @@
 
 ## App（リンク）
 
-### 🔗 https://mstk13.github.io/English_study/
+### 🔗 https://mkemmochipretraining-cloud.github.io/English_study/
 
 **English Study** — 学習機能をすべて 1 つにまとめたアプリです。
 以前あった「English Training」と「Grammar Quiz」の 2 つのアプリは統合され、上記の 1 つのリンクだけで全機能が使えます。
