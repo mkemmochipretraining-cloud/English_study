@@ -507,6 +507,7 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
 <script src="vocab_data.js"></script>
 <script src="quiz_data.js"></script>
 <script src="writing_data.js"></script>
+<script src="neta_data.js"></script>
 <script>
 // 日付は端末の現地時間で（toISOString は UTC なので日本だと朝 9 時まで前日扱いになる）
 const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
@@ -722,6 +723,10 @@ const NETA_PATTERNS = [
   {id:'d19', scene:'daily', phrase:'Me too. / Same here.', when:'共感して会話を続ける', example:'Same here. I can\'t start my day without coffee.'},
   {id:'d20', scene:'daily', phrase:'Anyway, ~', when:'話題を切り替える・戻す', example:'Anyway, I should get going. See you tomorrow!'},
 ];
+// 最初からある 40 個はいつでも使える。neta_data.js の追加分は 1 日に技術 1・日常 1 ずつ「今日の型」として出す
+const NETA_BASE_IDS = new Set(NETA_PATTERNS.map(p => p.id));
+const NETA_EXTRA_LIST = typeof NETA_EXTRA !== 'undefined' ? NETA_EXTRA : [];
+NETA_PATTERNS.push(...NETA_EXTRA_LIST);
 
 // --- STATE ---
 let entries = load('entries', []);
@@ -2168,7 +2173,7 @@ document.addEventListener('input', e => {
 
 // --- EXPORT/IMPORT ---
 function exportData() {
-  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), vocabDays: load('vocabDays',{}), vocabNotes, writeDays: load('writeDays',{}), quizDays: load('quizDays',{}), quizMiss: load('quizMiss',{}), quizDaily: Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('eng_quizDaily_')).map(k => [k.slice(4), load(k.slice(4), {})])), exportedAt: new Date().toISOString()};
+  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), vocabDays: load('vocabDays',{}), vocabNotes, writeDays: load('writeDays',{}), netaDays: load('netaDays',{}), quizDays: load('quizDays',{}), quizMiss: load('quizMiss',{}), quizDaily: Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('eng_quizDaily_')).map(k => [k.slice(4), load(k.slice(4), {})])), exportedAt: new Date().toISOString()};
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d,null,2)], {type:'application/json'}));
   a.download = `english_backup_${today()}.json`; a.click();
@@ -2187,6 +2192,7 @@ function importData() {
     if (d.vocabNotes) { vocabNotes = d.vocabNotes; save('vocabNotes', vocabNotes); }
     if (d.quizDays) save('quizDays', d.quizDays);
     if (d.writeDays) save('writeDays', d.writeDays);
+    if (d.netaDays) save('netaDays', d.netaDays);
     if (d.quizMiss) save('quizMiss', d.quizMiss);
     if (d.quizDaily) Object.entries(d.quizDaily).forEach(([k, v]) => save(k, v));
     if (d.grammarIdx != null) { currentGrammarIdx = d.grammarIdx; save('grammarIdx', currentGrammarIdx); }
@@ -2688,6 +2694,25 @@ let netaDrillIdx = 0;
 let netaSession = {total:0, hard:0, ok:0, easy:0};
 
 function netaPattern(id) { return NETA_PATTERNS.find(p => p.id === id) || null; }
+// 今日の型 {tech, daily}。その日に初めて開いたとき、まだ出していない追加分の先頭から決めて固定する
+function netaTodayIds() {
+  const days = load('netaDays', {});
+  const d = today();
+  if (days[d]) return days[d];
+  const used = new Set();
+  Object.values(days).forEach(x => { used.add(x.tech); used.add(x.daily); });
+  const pick = scene => (NETA_EXTRA_LIST.find(p => p.scene === scene && !used.has(p.id)) || {}).id || null;
+  days[d] = {tech: pick('tech'), daily: pick('daily')};
+  save('netaDays', days);
+  return days[d];
+}
+// 一覧に出す型 = 最初からの 40 個 + これまでの日に出た型
+function netaUnlocked() {
+  const ids = new Set(NETA_BASE_IDS);
+  netaTodayIds();
+  Object.values(load('netaDays', {})).forEach(x => { if (x.tech) ids.add(x.tech); if (x.daily) ids.add(x.daily); });
+  return ids;
+}
 
 // 練習の優先度。大きいほど先に出題する。
 // s = {hard, ok, easy, last}（last はミリ秒の時刻）。まだ一度も練習していないネタは s が undefined。
@@ -2789,13 +2814,24 @@ function netaWriteHtml() {
       </div>
     </div>`;
   }
-  const list = NETA_PATTERNS.filter(x => x.scene === netaScene).map(x => `
+  const todayIds = netaTodayIds();
+  const unlocked = netaUnlocked();
+  const isNew = id => id === todayIds.tech || id === todayIds.daily;
+  const todays = [todayIds.tech, todayIds.daily].map(netaPattern).filter(Boolean);
+  const todayCard = todays.length ? `<div class="section">今日の型（${today()}）</div><div class="card" style="border-color:var(--yellow)">${todays.map(x => `
     <div class="neta-pat ${x.id === netaPatternId ? 'on' : ''}" onclick="netaPick('${x.id}')">
-      <div class="np-phrase">${escHtml(x.phrase)}
+      <div class="np-phrase"><span class="tag tag-neta">${NETA_SCENES[x.scene]}</span> ${escHtml(x.phrase)}
+        ${netas.some(n => n.patternId === x.id) ? ' <span class="tag tag-vocab">✓ 書いた</span>' : ''}</div>
+      <div class="np-when">${escHtml(x.when)}</div>
+      <div class="neta-ex" style="margin:4px 0 0">例: ${escHtml(x.example)}</div>
+    </div>`).join('')}</div>` : '';
+  const list = NETA_PATTERNS.filter(x => x.scene === netaScene && unlocked.has(x.id)).map(x => `
+    <div class="neta-pat ${x.id === netaPatternId ? 'on' : ''}" onclick="netaPick('${x.id}')">
+      <div class="np-phrase">${escHtml(x.phrase)}${isNew(x.id) ? ' <span class="tag tag-tech">NEW</span>' : ''}
         ${netas.some(n => n.patternId === x.id) ? `<span class="tag tag-neta">${netas.filter(n => n.patternId === x.id).length}</span>` : ''}</div>
       <div class="np-when">${escHtml(x.when)}</div>
     </div>`).join('');
-  return `${editor}<div class="section">型を選ぶ <span>${tabs}</span></div><div class="card">${list}</div>`;
+  return `${editor}${todayCard}<div class="section">型を選ぶ（${unlocked.size} 個） <span>${tabs}</span></div><div class="card">${list}</div>`;
 }
 
 async function netaFix() {
