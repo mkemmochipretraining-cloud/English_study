@@ -155,6 +155,23 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 
 /* --- HelloTalk Memo --- */
 .tag-memo{background:#12304a;color:#7ee0ff}
+.tag-neta{background:#3a2a10;color:var(--yellow)}
+.neta-views{display:flex;gap:6px;margin-bottom:10px}
+.neta-views .btn{flex:1}
+.neta-views .btn.on{background:var(--yellow);color:#111;border-color:var(--yellow)}
+.neta-pat{padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer}
+.neta-pat.on{border-color:var(--yellow)}
+.neta-pat .np-phrase{font-weight:700}
+.neta-pat .np-when{font-size:0.78rem;color:var(--text-dim);margin-top:2px}
+.neta-ex{font-size:0.8rem;color:var(--text-dim);font-style:italic;margin:6px 0 10px}
+.neta-row{padding:10px 0;border-bottom:1px solid var(--border)}
+.neta-row:last-child{border-bottom:none}
+.neta-row .nr-en{font-weight:600;white-space:pre-wrap}
+.neta-row .nr-ja{font-size:0.85rem;color:var(--text-dim);margin-top:2px;white-space:pre-wrap}
+.neta-row .nr-meta{font-size:0.72rem;color:var(--text-dim);margin-top:4px;display:flex;gap:8px;align-items:center}
+.neta-card .vc-word{font-size:1.05rem;white-space:pre-wrap}
+.neta-card .vc-meaning{color:var(--yellow);white-space:pre-wrap;font-size:1.05rem}
+.neta-label{font-size:0.75rem;color:var(--text-dim);margin:8px 0 4px}
 .memo-item{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px}
 .memo-item.fav{border-color:var(--yellow)}
 .memo-head{display:flex;align-items:flex-start;gap:8px}
@@ -254,7 +271,7 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
   <div id="p-home" class="panel active">
     <div class="card card-glow">
       <div class="card-title" style="color:var(--orange)">Today's Progress</div>
-      <div class="stats" id="today-stats" style="grid-template-columns:repeat(5,1fr)"></div>
+      <div class="stats" id="today-stats" style="grid-template-columns:repeat(6,1fr)"></div>
     </div>
     <div class="card">
       <div class="card-title">7-Day Streak</div>
@@ -391,6 +408,13 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
       </select>
     </div>
     <div class="card"><div id="log-list"></div></div>
+  </div>
+
+  <!-- NETA (持ちネタ) -->
+  <div id="p-neta" class="panel">
+    <div class="panel-head" data-feature="p-neta"></div>
+    <div class="neta-views" id="neta-views"></div>
+    <div id="neta-body"></div>
   </div>
 </div>
 
@@ -639,8 +663,56 @@ const VOCAB_DATA = [
   {word:'from scratch',type:'phrase',meaning:'ゼロから',example:'I wrote the testbench from scratch using cocotb.',cat:'daily'},
 ];
 
+// 持ちネタの「型」: 言い回し + いつ使うか + 例文。自分の内容で埋めてネタ帳に貯める
+const NETA_SCENES = {tech: '技術説明', daily: '日常会話'};
+const NETA_PATTERNS = [
+  // --- 技術説明 ---
+  {id:'t01', scene:'tech', phrase:'The way it works is ~', when:'仕組みを順を追って説明する', example:'The way it works is that each PE holds one weight and passes activations to the right.'},
+  {id:'t02', scene:'tech', phrase:'The main idea is to ~', when:'設計の狙いを一言で言う', example:'The main idea is to reuse each weight as many times as possible.'},
+  {id:'t03', scene:'tech', phrase:'At a high level, ~', when:'細部に入る前に全体像を話す', example:'At a high level, the accelerator is a 4x4 grid of multiply-accumulate units.'},
+  {id:'t04', scene:'tech', phrase:'This is responsible for ~', when:'ブロックの役割を説明する', example:'This module is responsible for skewing the inputs so they arrive at the right cycle.'},
+  {id:'t05', scene:'tech', phrase:'Compared to ~, this ~', when:'別案と比べる', example:'Compared to output-stationary, this needs fewer output wires.'},
+  {id:'t06', scene:'tech', phrase:'The tradeoff is that ~', when:'得るものと失うものを言う', example:'The tradeoff is that we gain fmax but add two cycles of latency.'},
+  {id:'t07', scene:'tech', phrase:'The bottleneck here is ~', when:'性能を制限している箇所を指す', example:'The bottleneck here is the memory bandwidth, not the compute.'},
+  {id:'t08', scene:'tech', phrase:'It turned out that ~', when:'調べて分かった原因を話す', example:'It turned out that the reset was not synchronized to the clock.'},
+  {id:'t09', scene:'tech', phrase:'The reason we ~ is that ~', when:'判断の理由を説明する', example:'The reason we chose sky130 is that the PDK is fully open.'},
+  {id:'t10', scene:'tech', phrase:'What I\'m trying to figure out is ~', when:'今の疑問・調査中の点を伝える', example:'What I\'m trying to figure out is why the slack gets worse after routing.'},
+  {id:'t11', scene:'tech', phrase:'Could you walk me through ~?', when:'相手に順を追った説明を頼む', example:'Could you walk me through how a kernel is dispatched to a Tensix core?'},
+  {id:'t12', scene:'tech', phrase:'Just to make sure I understand, ~', when:'理解が合っているか確認する', example:'Just to make sure I understand, the router never drops a packet, right?'},
+  {id:'t13', scene:'tech', phrase:'I\'d suggest ~ing', when:'控えめに提案する', example:'I\'d suggest adding a pipeline register after the multiplier.'},
+  {id:'t14', scene:'tech', phrase:'One concern I have is ~', when:'懸念を丁寧に伝える', example:'One concern I have is that the utilization is already over 70 percent.'},
+  {id:'t15', scene:'tech', phrase:'So far, I\'ve ~', when:'ここまでの進捗を報告する', example:'So far, I\'ve passed all the rv32ui tests on the CPU.'},
+  {id:'t16', scene:'tech', phrase:'The next step is to ~', when:'次にやることを言う', example:'The next step is to run place and route and check the DRC report.'},
+  {id:'t17', scene:'tech', phrase:'I\'m blocked on ~', when:'止まっている原因を伝える', example:'I\'m blocked on the SDC file because I don\'t know the real clock target.'},
+  {id:'t18', scene:'tech', phrase:'If we ~, then ~', when:'条件と結果で設計を説明する', example:'If we double the array size, then the routing congestion gets much worse.'},
+  {id:'t19', scene:'tech', phrase:'In other words, ~', when:'言い換えて分かりやすくする', example:'In other words, the data moves, but the weights stay in place.'},
+  {id:'t20', scene:'tech', phrase:'The numbers show that ~', when:'実験結果をもとに話す', example:'The numbers show that three stages give the best area-delay balance.'},
+  // --- 日常会話 ---
+  {id:'d01', scene:'daily', phrase:'I\'m originally from ~', when:'出身を話す', example:'I\'m originally from Japan, and I just moved here last month.'},
+  {id:'d02', scene:'daily', phrase:'I used to ~, but now ~', when:'以前と今の違いを話す', example:'I used to work in construction, but now I design chips.'},
+  {id:'d03', scene:'daily', phrase:'These days, I\'m into ~', when:'最近ハマっていることを話す', example:'These days, I\'m into running along the river in the morning.'},
+  {id:'d04', scene:'daily', phrase:'Do you want to ~?', when:'気軽に誘う', example:'Do you want to grab lunch together tomorrow?'},
+  {id:'d05', scene:'daily', phrase:'I\'d love to, but ~', when:'誘いを感じよく断る', example:'I\'d love to, but I already have plans tonight.'},
+  {id:'d06', scene:'daily', phrase:'Would you mind ~ing?', when:'丁寧にお願いする', example:'Would you mind speaking a little more slowly?'},
+  {id:'d07', scene:'daily', phrase:'Sorry, could you say that again?', when:'聞き取れなかったとき', example:'Sorry, could you say that again? I missed the last part.'},
+  {id:'d08', scene:'daily', phrase:'What do you mean by ~?', when:'言葉の意味を聞き返す', example:'What do you mean by "ship it"?'},
+  {id:'d09', scene:'daily', phrase:'I\'m not sure how to say this, but ~', when:'うまく言えないときの前置き', example:'I\'m not sure how to say this, but I think the meeting time doesn\'t work for me.'},
+  {id:'d10', scene:'daily', phrase:'How was your ~?', when:'週末・休みなどの話を振る', example:'How was your weekend? Did you do anything fun?'},
+  {id:'d11', scene:'daily', phrase:'That sounds ~!', when:'相手の話に反応する', example:'That sounds amazing! I\'d like to go there someday.'},
+  {id:'d12', scene:'daily', phrase:'Have you ever ~?', when:'経験を聞いて話を広げる', example:'Have you ever been to Japan?'},
+  {id:'d13', scene:'daily', phrase:'Do you know a good place to ~?', when:'おすすめを聞く', example:'Do you know a good place to buy groceries near here?'},
+  {id:'d14', scene:'daily', phrase:'I\'m still getting used to ~', when:'新しい環境について話す', example:'I\'m still getting used to driving on the right side of the road.'},
+  {id:'d15', scene:'daily', phrase:'The thing I like most about ~ is ~', when:'好きな点を話す', example:'The thing I like most about this city is the weather.'},
+  {id:'d16', scene:'daily', phrase:'I\'m running a bit late, ~', when:'遅れる連絡をする', example:'I\'m running a bit late, so please start without me.'},
+  {id:'d17', scene:'daily', phrase:'Thanks for ~. It really helped.', when:'助けてもらったお礼', example:'Thanks for showing me around. It really helped.'},
+  {id:'d18', scene:'daily', phrase:'I was wondering if ~', when:'遠慮がちに頼む・聞く', example:'I was wondering if you could recommend a good dentist.'},
+  {id:'d19', scene:'daily', phrase:'Me too. / Same here.', when:'共感して会話を続ける', example:'Same here. I can\'t start my day without coffee.'},
+  {id:'d20', scene:'daily', phrase:'Anyway, ~', when:'話題を切り替える・戻す', example:'Anyway, I should get going. See you tomorrow!'},
+];
+
 // --- STATE ---
 let entries = load('entries', []);
+let netas = load('netas', []);
 let memos = load('memos', []);
 let vocabState = load('vocabState', {});
 let deckMode = load('deckMode', 'all');
@@ -676,6 +748,7 @@ function renderToday() {
   const vocabDone = vocabToday.total >= 10;
   const memoToday = memos.filter(m => m.date === d).length;
   const quizToday = quizDates().filter(x => x === d).length;
+  const netaToday = load('netaToday_' + d, {total:0}).total + netas.filter(n => n.date === d).length;
 
   document.getElementById('today-stats').innerHTML = `
     <div class="stat"><div class="sv" style="color:${grammarDone ? 'var(--green)' : 'var(--text-dim)'}">${grammarDone ? '&#10003;' : '-'}</div><div class="sl">Grammar</div></div>
@@ -683,6 +756,7 @@ function renderToday() {
     <div class="stat"><div class="sv" style="color:${vocabDone ? 'var(--green)' : 'var(--text-dim)'}">${vocabToday.total}</div><div class="sl">Vocab</div></div>
     <div class="stat"><div class="sv" style="color:${memoToday ? '#7ee0ff' : 'var(--text-dim)'}">${memoToday}</div><div class="sl">Memo</div></div>
     <div class="stat"><div class="sv" style="color:${quizToday ? 'var(--purple)' : 'var(--text-dim)'}">${quizToday}</div><div class="sl">Quiz</div></div>
+    <div class="stat"><div class="sv" style="color:${netaToday ? 'var(--yellow)' : 'var(--text-dim)'}">${netaToday}</div><div class="sl">Neta</div></div>
   `;
 
   // Streak
@@ -695,7 +769,8 @@ function renderToday() {
     const date = new Date(now);
     date.setDate(date.getDate() - dayOfWeek + i);
     const ds = date.toISOString().slice(0,10);
-    const done = entries.some(e => e.date === ds) || memos.some(m => m.date === ds) || quizDates().includes(ds);
+    const done = entries.some(e => e.date === ds) || memos.some(m => m.date === ds) || quizDates().includes(ds)
+      || netas.some(n => n.date === ds) || load('netaToday_' + ds, {total:0}).total > 0;
     const isToday = ds === d;
     html += `<div class="streak-dot ${done ? 'done' : ''} ${isToday ? 'today' : ''}">${days[i]}</div>`;
   }
@@ -1116,12 +1191,14 @@ const ICONS = {
   biz:     'M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z',
   vocab:   'M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z',
   quiz:    'M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z',
+  neta:    'M9 13c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm7.76-9.64l-1.68 1.69c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27zM20.07 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L20.07 16c3.9-3.89 3.91-9.95 0-14z',
   log:     'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
 };
 const FEATURES = [
   {id:'p-hello',   nav:'メモ',   label:'HelloTalk メモ',       sub:'教わった単語・フレーズを記録', icon:'memo',    color:'#7ee0ff',         bg:'#12304a'},
   {id:'p-grammar', nav:'文法',   label:'文法ライティング',      sub:'文法トピックで英作文',        icon:'grammar', color:'var(--accent)',   bg:'#16304f'},
   {id:'p-writing', nav:'業務',   label:'業務英語',             sub:'シナリオ別ビジネス英作文',     icon:'biz',     color:'var(--orange)',   bg:'#3d2a16'},
+  {id:'p-neta',    nav:'ネタ',   label:'持ちネタ',             sub:'型で書いて、口に出す練習',     icon:'neta',    color:'var(--yellow)',   bg:'#3a2a10'},
   {id:'p-vocab',   nav:'単語',   label:'単語フラッシュカード',   sub:'内蔵語彙 + 自分のメモ',       icon:'vocab',   color:'var(--green)',    bg:'#16331f'},
   {id:'p-quiz',    nav:'クイズ', label:'文法クイズ',            sub:'6週間の文法問題',            icon:'quiz',    color:'var(--purple)',   bg:'#2a1f47'},
   {id:'p-log',     nav:'ログ',   label:'学習ログ',              sub:'書いた英作文の履歴',          icon:'log',     color:'var(--text-dim)', bg:'#20262e'},
@@ -1155,6 +1232,7 @@ function featureBadge(id) {
   if (id === 'p-quiz')    return quizDoneWeeks() + ' / 6 週';
   if (id === 'p-grammar') return GRAMMAR_TOPICS.length + ' topics';
   if (id === 'p-writing') return SCENARIOS.length + ' 場面';
+  if (id === 'p-neta')    return netas.length + ' ネタ';
   return '';
 }
 function renderMenu() {
@@ -1173,6 +1251,7 @@ function openFeature(id) {
   switchTab(id);
   if (id === 'p-grammar') startGrammar();
   if (id === 'p-vocab') startVocab();
+  if (id === 'p-neta') renderNeta();
 }
 
 // ============ GRAMMAR QUIZ ============
@@ -1760,7 +1839,7 @@ document.addEventListener('input', e => {
 
 // --- EXPORT/IMPORT ---
 function exportData() {
-  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), exportedAt: new Date().toISOString()};
+  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), exportedAt: new Date().toISOString()};
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d,null,2)], {type:'application/json'}));
   a.download = `english_backup_${today()}.json`; a.click();
@@ -1773,6 +1852,8 @@ function importData() {
     if (d.memos) { memos = d.memos; save('memos', memos); }
     if (d.quizProgress) { quizSaveAll(d.quizProgress); quizBuilt = false; document.getElementById('quiz-app').innerHTML = ''; }
     if (d.vocabState) save('vocabState', d.vocabState);
+    if (Array.isArray(d.netas)) { netas = d.netas; save('netas', netas); }
+    if (d.netaState) save('netaState', d.netaState);
     if (d.grammarIdx != null) { currentGrammarIdx = d.grammarIdx; save('grammarIdx', currentGrammarIdx); }
     renderToday();
   } catch { alert('Invalid file'); } }; r.readAsText(e.target.files[0]); }; input.click();
@@ -2264,6 +2345,240 @@ async function gradeEntry(id) {
   } catch (e) {
     document.getElementById(containerId).innerHTML = `<div class="grade-result" style="border-color:var(--red)"><p style="color:var(--red);font-size:0.85rem">Error: ${escHtml(e.message)}</p></div>`;
   }
+}
+
+// ============ 持ちネタ（型 → 自分の文 → 口に出す練習） ============
+let netaView = 'write';          // write | bank | drill
+let netaScene = 'tech';          // tech | daily
+let netaPatternId = null;
+let netaDraft = {mine:'', en:'', ja:'', note:''};
+let netaDrillQueue = [];
+let netaDrillIdx = 0;
+let netaSession = {total:0, hard:0, ok:0, easy:0};
+
+function netaPattern(id) { return NETA_PATTERNS.find(p => p.id === id) || null; }
+
+// 練習の優先度。大きいほど先に出題する。
+// s = {hard, ok, easy, last}（last はミリ秒の時刻）。まだ一度も練習していないネタは s が undefined。
+function netaWeight(s) {
+  // TODO(ユーザー実装): 5〜10 行で優先度を決める
+  return 10;
+}
+
+// list の添字を「優先度の高い順 → 最後に練習したのが古い順」に並べる
+function netaQueue(list, stateMap) {
+  return list.map((n, i) => {
+    const s = stateMap[n.id];
+    return {i, w: netaWeight(s), last: s ? s.last : 0};
+  }).sort((a, b) => b.w - a.w || a.last - b.last).map(x => x.i);
+}
+
+function netaToMarkdown(list) {
+  const out = [];
+  for (const scene of Object.keys(NETA_SCENES)) {
+    const items = list.filter(n => n.scene === scene);
+    if (!items.length) continue;
+    out.push(`## ${NETA_SCENES[scene]}`, '');
+    for (const n of items) {
+      const p = netaPattern(n.patternId);
+      out.push(`### ${n.en}`);
+      out.push(`- **意味**: ${n.ja}`);
+      if (p) out.push(`- **型**: ${p.phrase}`);
+      if (n.note) out.push(`- **メモ**: ${n.note}`);
+      out.push(`- **記録**: ${n.date}`, '');
+    }
+  }
+  return out.join('\n').trim() + (out.length ? '\n' : '');
+}
+
+const NETA_AI_SCHEMA = {
+  type: 'object',
+  properties: {en: {type: 'string'}, ja: {type: 'string'}, note: {type: 'string'}},
+  required: ['en', 'ja', 'note'],
+};
+const NETA_AI_SYSTEM = `You are an English coach for a Japanese engineer (TOEIC 660, chip / RTL design) who is moving to the US.
+The learner writes a few sentences about their OWN work or life using a given phrase pattern, to build a stock of sentences they can say in real conversations.
+Rewrite the learner's text into natural, spoken English that keeps their meaning and keeps the pattern. Keep it short enough to say out loud (1-3 sentences).
+Respond with JSON ONLY (no markdown fences):
+{
+  "en": "<corrected natural English>",
+  "ja": "<natural Japanese translation of the corrected English>",
+  "note": "<Japanese: what you changed and why, 1-2 short sentences. Empty string if nothing needed fixing>"
+}`;
+
+function netaSetView(v) {
+  netaView = v;
+  if (v === 'drill') startNetaDrill();
+  renderNeta();
+}
+function netaSetScene(s) { netaScene = s; netaPatternId = null; renderNeta(); }
+function netaPick(id) {
+  netaPatternId = id;
+  netaDraft = {mine:'', en:'', ja:'', note:''};
+  renderNeta();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+function netaInput(field, value) { netaDraft[field] = value; }
+
+function renderNeta() {
+  document.getElementById('neta-views').innerHTML = [
+    ['write', '型から書く'], ['bank', `ネタ帳 ${netas.length}`], ['drill', '練習'],
+  ].map(([v, label]) => `<button class="btn btn-ghost btn-sm ${netaView === v ? 'on' : ''}" onclick="netaSetView('${v}')">${label}</button>`).join('');
+  const body = document.getElementById('neta-body');
+  if (netaView === 'bank') body.innerHTML = netaBankHtml();
+  else if (netaView === 'drill') body.innerHTML = netaDrillHtml();
+  else body.innerHTML = netaWriteHtml();
+}
+
+function netaWriteHtml() {
+  const tabs = Object.entries(NETA_SCENES).map(([k, label]) =>
+    `<button class="btn btn-sm ${netaScene === k ? 'btn-p' : 'btn-ghost'}" onclick="netaSetScene('${k}')">${label}</button>`).join(' ');
+  const p = netaPattern(netaPatternId);
+  let editor = '';
+  if (p) {
+    const d = netaDraft;
+    editor = `
+    <div class="card" style="border-color:var(--yellow)">
+      <div class="card-title" style="color:var(--yellow)">${escHtml(p.phrase)}</div>
+      <div style="font-size:0.85rem">${escHtml(p.when)}</div>
+      <div class="neta-ex">例: ${escHtml(p.example)}</div>
+      <div class="neta-label">この型で、自分の話を英語で 1〜3 文</div>
+      <textarea id="neta-mine" rows="3" placeholder="${escHtml(p.phrase)}" oninput="netaInput('mine', this.value)">${escHtml(d.mine)}</textarea>
+      <button class="btn btn-grade" style="width:100%;margin-top:6px" onclick="netaFix()">AI で直す</button>
+      <div id="neta-ai-status" style="font-size:0.8rem;margin:6px 0"></div>
+      <div class="neta-label">ネタ帳に残す英文（自分で直してもよい）</div>
+      <textarea id="neta-en" rows="3" oninput="netaInput('en', this.value)">${escHtml(d.en)}</textarea>
+      <div class="neta-label">日本語（練習のときに出る側）</div>
+      <textarea id="neta-ja" rows="2" oninput="netaInput('ja', this.value)">${escHtml(d.ja)}</textarea>
+      <div class="neta-label">メモ（直された点など）</div>
+      <textarea id="neta-note" rows="2" oninput="netaInput('note', this.value)">${escHtml(d.note)}</textarea>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button class="btn btn-g" style="flex:1" onclick="netaSave()">ネタ帳に保存</button>
+        <button class="btn btn-ghost" style="flex:0.5" onclick="netaPick(null)">閉じる</button>
+      </div>
+    </div>`;
+  }
+  const list = NETA_PATTERNS.filter(x => x.scene === netaScene).map(x => `
+    <div class="neta-pat ${x.id === netaPatternId ? 'on' : ''}" onclick="netaPick('${x.id}')">
+      <div class="np-phrase">${escHtml(x.phrase)}
+        ${netas.some(n => n.patternId === x.id) ? `<span class="tag tag-neta">${netas.filter(n => n.patternId === x.id).length}</span>` : ''}</div>
+      <div class="np-when">${escHtml(x.when)}</div>
+    </div>`).join('');
+  return `${editor}<div class="section">型を選ぶ <span>${tabs}</span></div><div class="card">${list}</div>`;
+}
+
+async function netaFix() {
+  const st = document.getElementById('neta-ai-status');
+  const p = netaPattern(netaPatternId);
+  const mine = netaDraft.mine.trim();
+  if (!p) return;
+  if (!mine) { st.textContent = '先に英文を書いてください。'; return; }
+  st.textContent = `${aiLabel()} が直しています...`;
+  try {
+    const msg = `Pattern: ${p.phrase}\nWhen to use: ${p.when}\nScene: ${p.scene === 'tech' ? 'explaining technical work at a US chip company' : 'daily conversation in the US'}\n\nLearner's text:\n${mine}`;
+    const result = await callAI(NETA_AI_SYSTEM, msg, NETA_AI_SCHEMA);
+    if (!result) { st.textContent = ''; return; }
+    const r = parseJsonLoose(result);
+    if (!r || !r.en) throw new Error('AI の応答を解釈できませんでした。');
+    netaDraft.en = r.en; netaDraft.ja = r.ja || ''; netaDraft.note = r.note || '';
+    renderNeta();
+    document.getElementById('neta-ai-status').innerHTML = '<span style="color:var(--green)">直しました。確認して「ネタ帳に保存」を押してください。</span>';
+  } catch (e) {
+    st.innerHTML = '<span style="color:var(--red)">Error: ' + escHtml(e.message) + '</span>';
+  }
+}
+
+function netaSave() {
+  const p = netaPattern(netaPatternId);
+  const en = (netaDraft.en.trim() || netaDraft.mine.trim());
+  const ja = netaDraft.ja.trim();
+  if (!p) return;
+  if (!en) { alert('英文が空です。'); return; }
+  if (!ja) { alert('日本語を書いてください（練習のときに出る側です）。AI で直すと自動で入ります。'); return; }
+  netas.push({id: Date.now().toString(36), date: today(), patternId: p.id, scene: p.scene,
+              en, ja, note: netaDraft.note.trim(), mine: netaDraft.mine.trim()});
+  save('netas', netas);
+  netaDraft = {mine:'', en:'', ja:'', note:''};
+  renderNeta();
+  document.getElementById('neta-ai-status').innerHTML = '<span style="color:var(--green)">ネタ帳に保存しました。</span>';
+}
+
+function netaBankHtml() {
+  if (!netas.length) return '<div class="card"><div class="empty">まだネタがありません。<br>「型から書く」で自分の文を作って保存しましょう。</div></div>';
+  const rows = netas.slice().reverse().map(n => {
+    const p = netaPattern(n.patternId);
+    return `<div class="neta-row">
+      <div class="nr-en">${escHtml(n.en)}</div>
+      <div class="nr-ja">${escHtml(n.ja)}</div>
+      ${n.note ? `<div class="nr-ja" style="color:var(--orange)">${escHtml(n.note)}</div>` : ''}
+      <div class="nr-meta"><span class="tag tag-neta">${NETA_SCENES[n.scene] || ''}</span>${p ? escHtml(p.phrase) : ''}
+        <span style="margin-left:auto">${n.date}</span>
+        <button class="btn btn-ghost btn-sm" onclick="netaDelete('${n.id}')">Del</button></div>
+    </div>`;
+  }).join('');
+  return `<div class="section">ネタ帳 <button class="btn btn-ghost btn-sm" onclick="netaCopyMd()">Copy as Markdown</button></div><div class="card">${rows}</div>`;
+}
+function netaDelete(id) {
+  if (!confirm('このネタを削除しますか？')) return;
+  netas = netas.filter(n => n.id !== id);
+  save('netas', netas);
+  renderNeta();
+}
+function netaCopyMd() {
+  const md = netaToMarkdown(netas);
+  if (!md) { alert('出力するネタがありません。'); return; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(md).then(() => alert('Markdown をコピーしました。'), () => fallbackCopy(md));
+  } else fallbackCopy(md);
+}
+
+function startNetaDrill() {
+  netaDrillQueue = netaQueue(netas, load('netaState', {}));
+  netaDrillIdx = 0;
+  netaSession = {total:0, hard:0, ok:0, easy:0};
+}
+function netaDrillHtml() {
+  if (!netas.length) return '<div class="card"><div class="empty">練習するネタがありません。<br>「型から書く」でネタを保存すると、ここで練習できます。</div></div>';
+  if (netaDrillIdx >= netaDrillQueue.length) startNetaDrill();
+  const n = netas[netaDrillQueue[netaDrillIdx]];
+  const p = netaPattern(n.patternId);
+  const s = netaSession;
+  return `
+    <div class="section">日本語を見て、英語で声に出す <span style="font-size:0.8rem;color:var(--text-dim)">${netaDrillIdx + 1} / ${netas.length}</span></div>
+    <div class="vocab-card neta-card" id="neta-card" onclick="netaReveal()">
+      <div class="vc-type"><span class="tag tag-neta">${NETA_SCENES[n.scene] || ''}</span> ${p ? '型: ' + escHtml(p.phrase) : ''}</div>
+      <div class="vc-word">${escHtml(n.ja)}</div>
+      <div class="vc-meaning">${escHtml(n.en)}</div>
+      <div class="vc-hint">声に出してから、タップで答え</div>
+    </div>
+    <div class="vocab-btns">
+      <button class="btn btn-d" onclick="netaMark('hard')">Hard</button>
+      <button class="btn btn-o" onclick="netaMark('ok')">OK</button>
+      <button class="btn btn-g" onclick="netaMark('easy')">Easy</button>
+    </div>
+    <div class="card"><div class="card-title">Session</div><div class="stats">
+      <div class="stat"><div class="sv">${s.total}</div><div class="sl">Total</div></div>
+      <div class="stat"><div class="sv" style="color:var(--red)">${s.hard}</div><div class="sl">Hard</div></div>
+      <div class="stat"><div class="sv" style="color:var(--orange)">${s.ok}</div><div class="sl">OK</div></div>
+      <div class="stat"><div class="sv" style="color:var(--green)">${s.easy}</div><div class="sl">Easy</div></div>
+    </div></div>`;
+}
+function netaReveal() { const c = document.getElementById('neta-card'); if (c) c.classList.add('revealed'); }
+function netaMark(level) {
+  const n = netas[netaDrillQueue[netaDrillIdx]];
+  if (!n) return;
+  const state = load('netaState', {});
+  const s = state[n.id] || {hard:0, ok:0, easy:0, last:0};
+  s[level]++; s.last = Date.now();
+  state[n.id] = s;
+  save('netaState', state);
+  const key = 'netaToday_' + today();
+  const t = load(key, {total:0, hard:0, ok:0, easy:0});
+  t.total++; t[level]++;
+  save(key, t);
+  netaSession.total++; netaSession[level]++;
+  netaDrillIdx++;
+  renderNeta();
 }
 
 // --- INIT ---
