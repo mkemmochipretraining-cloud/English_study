@@ -211,6 +211,15 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 /* --- Grammar Quiz --- */
 .quiz-bar{background:var(--surface2);border-radius:6px;height:8px;overflow:hidden;margin-top:8px}
 .quiz-bar-fill{background:var(--purple);height:100%;border-radius:6px;width:0;transition:width 0.4s}
+.todo-row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);cursor:pointer}
+.todo-row:last-child{border-bottom:none}
+.todo-check{width:22px;height:22px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:0.75rem;color:#fff;flex-shrink:0}
+.todo-row.done .todo-check{background:var(--green);border-color:var(--green)}
+.todo-row.done .todo-label{color:var(--text-dim);text-decoration:line-through}
+.todo-label{font-size:0.9rem;font-weight:600}
+.todo-sub{font-size:0.75rem;color:var(--text-dim);margin-top:1px}
+.todo-state{margin-left:auto;font-size:0.78rem;font-weight:700;color:var(--text-dim);white-space:nowrap}
+.todo-row.done .todo-state{color:var(--green)}
 .quiz-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
 .quiz-tabs::-webkit-scrollbar{display:none}
 .quiz-tab{flex-shrink:0;background:var(--surface2);border:1px solid var(--border);color:var(--text-dim);padding:7px 14px;font-size:0.78rem;font-weight:600;border-radius:20px;cursor:pointer;font-family:inherit}
@@ -271,6 +280,14 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
 
   <!-- HOME -->
   <div id="p-home" class="panel active">
+    <div class="card" style="border-color:var(--accent)">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div class="card-title" style="color:var(--accent);margin:0">今日やること</div>
+        <div id="todo-count" style="font-size:0.8rem;font-weight:700"></div>
+      </div>
+      <div class="quiz-bar"><div class="quiz-bar-fill" id="todo-fill" style="background:var(--green)"></div></div>
+      <div id="todo-list"></div>
+    </div>
     <div class="card card-glow">
       <div class="card-title" style="color:var(--orange)">Today's Progress</div>
       <div class="stats" id="today-stats" style="grid-template-columns:repeat(6,1fr)"></div>
@@ -810,7 +827,59 @@ function renderToday() {
   `).join('');
   if (!rows) rows = '<div class="empty">まだ今日の記録はありません。メニューから始めましょう。</div>';
   el.innerHTML = rows;
+  renderTodo();
   renderMenu();
+}
+
+// --- 今日やること（毎日の 5 つ + たまった復習）---
+function todoItems() {
+  const d = today();
+  const vDone = todayDone().length, vTotal = todayWords().length;
+  const qRec = load('quizDaily_' + d, {});
+  const qRes = qRec.graded ? Object.values(qRec.res || {}) : [];
+  const g = todayGrammarPrompt(), b = todayBizPrompt();
+  const gDone = !!g && entries.some(e => e.type === 'grammar' && e.date === d && e.promptId === g.id);
+  const bDone = !!b && entries.some(e => e.type === 'business' && e.date === d && e.promptId === b.id);
+  const nt = netaTodayIds();
+  const netaToday = netas.filter(n => n.date === d && (n.patternId === nt.tech || n.patternId === nt.daily)).length;
+  const items = [
+    {key: 'vocab', label: `単語 今日の ${VOCAB_PER_DAY} 語`, sub: '新しい単語をカードで覚える',
+     done: vTotal > 0 && vDone >= vTotal, state: vTotal ? `${vDone} / ${vTotal}` : 'なし', skip: !vTotal},
+    {key: 'quiz', label: `文法クイズ 今日の ${QUIZ_PER_DAY} 問`, sub: '空欄補充・選択で採点',
+     done: !!qRec.graded, state: qRec.graded ? `${qRes.filter(r => r.ok).length} / ${qRes.length} 正解` : '未', skip: !quizTodayIds().length},
+    {key: 'grammar', label: '文法ライティング 今日のお題', sub: g ? g.task : '', done: gDone, state: gDone ? '書いた' : '未', skip: !g},
+    {key: 'writing', label: '業務英語 今日のお題', sub: b ? `${b.cat}: ${b.title}` : '', done: bDone, state: bDone ? '書いた' : '未', skip: !b},
+    {key: 'neta', label: '持ちネタ 今日の型で 1 つ書く', sub: [nt.tech, nt.daily].map(netaPattern).filter(Boolean).map(x => x.phrase).join(' / '),
+     done: netaToday > 0, state: netaToday ? `${netaToday} 個` : '未', skip: !nt.tech && !nt.daily},
+  ].filter(x => !x.skip);
+  const opt = [];
+  const unk = unknownWords().length, miss = quizMissIds().length;
+  if (unk) opt.push({key: 'unknown', label: 'わからなかった単語の復習', sub: '任意', done: false, state: `${unk} 語`, optional: true});
+  if (miss) opt.push({key: 'miss', label: '間違えた問題の復習', sub: '任意', done: false, state: `${miss} 問`, optional: true});
+  return items.concat(opt);
+}
+function renderTodo() {
+  const list = document.getElementById('todo-list');
+  if (!list) return;
+  const items = todoItems();
+  const must = items.filter(x => !x.optional), done = must.filter(x => x.done).length;
+  document.getElementById('todo-count').innerHTML = done === must.length
+    ? `<span style="color:var(--green)">全部できました！</span>` : `${done} / ${must.length} 完了`;
+  document.getElementById('todo-fill').style.width = `${must.length ? done / must.length * 100 : 0}%`;
+  list.innerHTML = items.map(x => `
+    <div class="todo-row ${x.done ? 'done' : ''}" onclick="todoOpen('${x.key}')" ${x.optional ? 'style="opacity:0.85"' : ''}>
+      <span class="todo-check">${x.done ? '&#10003;' : ''}</span>
+      <div style="min-width:0"><div class="todo-label">${escHtml(x.label)}</div>${x.sub ? `<div class="todo-sub">${escHtml(x.sub)}</div>` : ''}</div>
+      <span class="todo-state">${escHtml(x.state)}</span>
+    </div>`).join('');
+}
+function todoOpen(key) {
+  if (key === 'vocab' || key === 'unknown') { openFeature('p-vocab'); setDeck(key === 'vocab' ? 'today' : 'unknown'); }
+  else if (key === 'quiz' || key === 'miss') { quizMode = key === 'quiz' ? 'daily' : 'miss'; save('quizMode', quizMode); openFeature('p-quiz'); }
+  else if (key === 'grammar') { grammarMode = 'daily'; save('grammarMode', 'daily'); openFeature('p-grammar'); }
+  else if (key === 'writing') { openFeature('p-writing'); const b = todayBizPrompt(); if (b) selectScenario(b.id); }
+  else if (key === 'neta') { netaView = 'write'; netaPatternId = null; openFeature('p-neta'); }
+  window.scrollTo(0, 0);
 }
 
 // --- 毎日のお題（英作文）---
