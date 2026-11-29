@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0d1117">
+<meta name="theme-color" content="#8a5a36">
 <link rel="icon" href="./icons/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -19,16 +19,18 @@
 <title>English Study</title>
 <style>
 :root {
-  --bg: #0d1117; --surface: #161b22; --surface2: #1c2333;
-  --border: #30363d; --text: #e6edf3; --text-dim: #8b949e;
-  --accent: #58a6ff; --green: #3fb950; --orange: #f0883e;
-  --red: #f85149; --purple: #bc8cff; --yellow: #d29922; --radius: 12px;
+  /* 木と緑の配色: 明るい木目の地 + 生成りの紙 + 森の緑 */
+  --bg: #e9dcc3; --surface: #fbf6ea; --surface2: #f4ecda;
+  --border: #d6c3a0; --text: #33291c; --text-dim: #7b6a50;
+  --accent: #2e7a4b; --green: #3f8a35; --orange: #b0622a;
+  --red: #b5432f; --purple: #6d5aa3; --yellow: #9a6d0e; --radius: 12px;
+  --wood: #8a5a36; --leaf: #cfe3c4;
 }
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:72px}
+body{font-family:-apple-system,'Segoe UI',sans-serif;background:var(--bg) repeating-linear-gradient(90deg,rgba(138,90,54,0.05) 0 2px,transparent 2px 9px,rgba(138,90,54,0.03) 9px 10px,transparent 10px 23px);color:var(--text);min-height:100vh;padding-bottom:72px}
 .app{max-width:640px;margin:0 auto;padding:12px 16px}
 
-.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);display:flex;z-index:50;padding:4px 0 env(safe-area-inset-bottom,4px)}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:3px solid var(--wood);display:flex;z-index:50;padding:4px 0 env(safe-area-inset-bottom,4px)}
 .nav-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border:none;background:none;color:var(--text-dim);font-size:0.6rem;cursor:pointer;transition:color 0.2s}
 .nav-btn.active{color:var(--accent)}
 
@@ -55,15 +57,15 @@ button{font-family:inherit}
 .btn-full{width:100%}
 
 label{display:block;font-size:0.8rem;color:var(--text-dim);margin-bottom:4px;font-weight:500}
-input,select,textarea{width:100%;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:0.9rem;margin-bottom:10px;font-family:inherit;resize:vertical}
+input,select,textarea{width:100%;padding:10px 12px;background:#fffdf7;border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:0.9rem;margin-bottom:10px;font-family:inherit;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 
 .tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:0.65rem;font-weight:600}
-.tag-grammar{background:#1f3a5f;color:var(--accent)}
-.tag-biz{background:#2d1f4e;color:var(--purple)}
-.tag-vocab{background:#1a3d2a;color:var(--green)}
-.tag-daily{background:#3d2f1a;color:var(--orange)}
-.tag-tech{background:#3d1a2a;color:var(--red)}
+.tag-grammar{background:#d8eadc;color:var(--accent)}
+.tag-biz{background:#e6e0f2;color:var(--purple)}
+.tag-vocab{background:#dcebd2;color:var(--green)}
+.tag-daily{background:#f2e0cb;color:var(--orange)}
+.tag-tech{background:#f3dad3;color:var(--red)}
 
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .stat{text-align:center;padding:8px 4px;background:var(--surface2);border-radius:8px}
@@ -120,7 +122,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .streak-dot.today{border:2px solid var(--accent)}
 
 .grade-result{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-top:12px;margin-bottom:12px;overflow:hidden}
-.grade-header{background:linear-gradient(135deg,#1a1a2e,#16213e);padding:20px;display:flex;align-items:center;gap:20px}
+.grade-header{background:linear-gradient(135deg,var(--leaf),var(--surface2));padding:20px;display:flex;align-items:center;gap:20px}
 .grade-ring{position:relative;width:80px;height:80px;flex-shrink:0}
 .grade-ring svg{transform:rotate(-90deg);width:80px;height:80px}
 .grade-ring .ring-bg{fill:none;stroke:var(--border);stroke-width:6}
@@ -154,11 +156,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .btn-grade{background:var(--purple);color:#fff}
 
 /* --- HelloTalk Memo --- */
-.tag-memo{background:#12304a;color:#7ee0ff}
-.tag-neta{background:#3a2a10;color:var(--yellow)}
+.tag-memo{background:#d6ebea;color:#2a7a7f}
+.tag-neta{background:#f1e4c2;color:var(--yellow)}
 .neta-views{display:flex;gap:6px;margin-bottom:10px}
 .neta-views .btn{flex:1}
-.neta-views .btn.on{background:var(--yellow);color:#111;border-color:var(--yellow)}
+.neta-views .btn.on{background:var(--yellow);color:#fff;border-color:var(--yellow)}
 .neta-pat{padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer}
 .neta-pat.on{border-color:var(--yellow)}
 .neta-pat .np-phrase{font-weight:700}
@@ -357,7 +359,7 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
       <button class="btn btn-p btn-sm" onclick="openMemoModal()">+ Add</button>
     </div>
     <div class="card">
-      <div class="card-title" style="color:#7ee0ff">Memo Stats</div>
+      <div class="card-title" style="color:#2a7a7f">Memo Stats</div>
       <div class="stats" id="memo-stats"></div>
     </div>
     <div class="filter-row">
@@ -754,7 +756,7 @@ function renderToday() {
     <div class="stat"><div class="sv" style="color:${grammarDone ? 'var(--green)' : 'var(--text-dim)'}">${grammarDone ? '&#10003;' : '-'}</div><div class="sl">Grammar</div></div>
     <div class="stat"><div class="sv" style="color:${writingDone ? 'var(--green)' : 'var(--text-dim)'}">${writingDone ? '&#10003;' : '-'}</div><div class="sl">Writing</div></div>
     <div class="stat"><div class="sv" style="color:${vocabDone ? 'var(--green)' : 'var(--text-dim)'}">${vocabToday.total}</div><div class="sl">Vocab</div></div>
-    <div class="stat"><div class="sv" style="color:${memoToday ? '#7ee0ff' : 'var(--text-dim)'}">${memoToday}</div><div class="sl">Memo</div></div>
+    <div class="stat"><div class="sv" style="color:${memoToday ? '#2a7a7f' : 'var(--text-dim)'}">${memoToday}</div><div class="sl">Memo</div></div>
     <div class="stat"><div class="sv" style="color:${quizToday ? 'var(--purple)' : 'var(--text-dim)'}">${quizToday}</div><div class="sl">Quiz</div></div>
     <div class="stat"><div class="sv" style="color:${netaToday ? 'var(--yellow)' : 'var(--text-dim)'}">${netaToday}</div><div class="sl">Neta</div></div>
   `;
@@ -1195,15 +1197,15 @@ const ICONS = {
   log:     'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
 };
 const FEATURES = [
-  {id:'p-hello',   nav:'メモ',   label:'HelloTalk メモ',       sub:'教わった単語・フレーズを記録', icon:'memo',    color:'#7ee0ff',         bg:'#12304a'},
-  {id:'p-grammar', nav:'文法',   label:'文法ライティング',      sub:'文法トピックで英作文',        icon:'grammar', color:'var(--accent)',   bg:'#16304f'},
-  {id:'p-writing', nav:'業務',   label:'業務英語',             sub:'シナリオ別ビジネス英作文',     icon:'biz',     color:'var(--orange)',   bg:'#3d2a16'},
-  {id:'p-neta',    nav:'ネタ',   label:'持ちネタ',             sub:'型で書いて、口に出す練習',     icon:'neta',    color:'var(--yellow)',   bg:'#3a2a10'},
-  {id:'p-vocab',   nav:'単語',   label:'単語フラッシュカード',   sub:'内蔵語彙 + 自分のメモ',       icon:'vocab',   color:'var(--green)',    bg:'#16331f'},
-  {id:'p-quiz',    nav:'クイズ', label:'文法クイズ',            sub:'6週間の文法問題',            icon:'quiz',    color:'var(--purple)',   bg:'#2a1f47'},
-  {id:'p-log',     nav:'ログ',   label:'学習ログ',              sub:'書いた英作文の履歴',          icon:'log',     color:'var(--text-dim)', bg:'#20262e'},
+  {id:'p-hello',   nav:'メモ',   label:'HelloTalk メモ',       sub:'教わった単語・フレーズを記録', icon:'memo',    color:'#2a7a7f',         bg:'#d6ebea'},
+  {id:'p-grammar', nav:'文法',   label:'文法ライティング',      sub:'文法トピックで英作文',        icon:'grammar', color:'var(--accent)',   bg:'#d8eadc'},
+  {id:'p-writing', nav:'業務',   label:'業務英語',             sub:'シナリオ別ビジネス英作文',     icon:'biz',     color:'var(--orange)',   bg:'#f2e0cb'},
+  {id:'p-neta',    nav:'ネタ',   label:'持ちネタ',             sub:'型で書いて、口に出す練習',     icon:'neta',    color:'var(--yellow)',   bg:'#f1e4c2'},
+  {id:'p-vocab',   nav:'単語',   label:'単語フラッシュカード',   sub:'内蔵語彙 + 自分のメモ',       icon:'vocab',   color:'var(--green)',    bg:'#dcebd2'},
+  {id:'p-quiz',    nav:'クイズ', label:'文法クイズ',            sub:'6週間の文法問題',            icon:'quiz',    color:'var(--purple)',   bg:'#e6e0f2'},
+  {id:'p-log',     nav:'ログ',   label:'学習ログ',              sub:'書いた英作文の履歴',          icon:'log',     color:'var(--text-dim)', bg:'#ece3d0'},
 ];
-const HOME_FEATURE = {id:'p-home', nav:'ホーム', label:'ホーム', sub:'', icon:'home', color:'var(--accent)', bg:'#16304f'};
+const HOME_FEATURE = {id:'p-home', nav:'ホーム', label:'ホーム', sub:'', icon:'home', color:'var(--accent)', bg:'#d8eadc'};
 
 function svgIcon(name, size) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="${ICONS[name]}"/></svg>`;
