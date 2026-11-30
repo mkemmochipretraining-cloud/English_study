@@ -91,6 +91,17 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .vocab-card .vc-example{font-size:0.85rem;color:var(--text-dim);font-style:italic;display:none;max-width:90%}
 .vocab-card.revealed .vc-meaning,.vocab-card.revealed .vc-example{display:block}
 .vc-ex-ja{font-style:normal;color:var(--text);opacity:.8;margin-top:2px}
+.say{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-left:6px;border:1px solid var(--border);border-radius:50%;background:#fffdf7;color:var(--accent);font-size:1rem;cursor:pointer;vertical-align:middle;font-style:normal;padding:0}
+.say:active{transform:scale(0.92)}
+.say-sm{width:28px;height:28px;font-size:0.85rem}
+@media (min-width:768px){
+  .app{max-width:none;padding:16px 32px}
+  html{font-size:18px}
+  .nav-btn{font-size:0.75rem}
+  .modal{max-width:820px;border-radius:16px}
+  .modal-bg{align-items:center}
+  .vocab-card .vc-example{max-width:80%}
+}
 .vocab-card .vc-hint{font-size:0.75rem;color:var(--text-dim);margin-top:8px}
 .vocab-card.revealed .vc-hint{display:none}
 
@@ -1120,14 +1131,32 @@ function renderVocabCard() {
   const myEx = (vocabNotes[v.word] || {}).myEx;
   card.className = 'vocab-card';
   card.innerHTML = `
-    <div class="vc-word">${escHtml(v.word)}</div>
+    <div class="vc-word">${escHtml(v.word)}<button class="say" title="発音を聞く" data-say="${escHtml(v.word)}" onclick="event.stopPropagation();speakEn(this.dataset.say)">🔊</button></div>
     <div class="vc-type">${escHtml(v.type)} <span class="tag ${v.cat === 'tech' ? 'tag-tech' : v.cat === 'biz' ? 'tag-biz' : v.cat === 'memo' ? 'tag-memo' : 'tag-daily'}">${v.cat}</span></div>
     <div class="vc-meaning">${escHtml(v.meaning)}</div>
-    <div class="vc-example">${v.example ? '"' + escHtml(v.example) + '"' : ''}${exampleJa(v) ? '<div class="vc-ex-ja">' + escHtml(exampleJa(v)) + '</div>' : ''}${myEx ? '<br><span style="color:var(--accent)">自分の例文: ' + escHtml(myEx) + '</span>' : ''}</div>
+    <div class="vc-example">${v.example ? '"' + escHtml(v.example) + '"<button class="say say-sm" title="例文の発音を聞く" data-say="' + escHtml(v.example) + '" onclick="event.stopPropagation();speakEn(this.dataset.say, 0.9)">🔊</button>' : ''}${exampleJa(v) ? '<div class="vc-ex-ja">' + escHtml(exampleJa(v)) + '</div>' : ''}${myEx ? '<br><span style="color:var(--accent)">自分の例文: ' + escHtml(myEx) + '</span>' : ''}</div>
     <div class="vc-hint">Tap to reveal</div>
   `;
   const doneBefore = deckMode === 'today' ? total - VOCAB_DECK.length : 0;
   document.getElementById('vocab-progress').textContent = `${doneBefore + currentVocabIdx + 1} / ${total}`;
+}
+// 発音: ブラウザ内蔵の読み上げ（Web Speech API）でアメリカ英語を読む。通信なし・無料
+let EN_VOICE = null;
+function pickEnVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
+  // 自然に聞こえる声を優先（端末によって名前が違う）
+  EN_VOICE = vs.find(v => /natural|online|google|samantha|aria|jenny/i.test(v.name)) || vs[0] || null;
+}
+if ('speechSynthesis' in window) { pickEnVoice(); speechSynthesis.onvoiceschanged = pickEnVoice; }
+function speakEn(text, rate) {
+  if (!('speechSynthesis' in window)) { alert('このブラウザは読み上げに対応していません'); return; }
+  speechSynthesis.cancel();   // 連打したら前の読み上げを止める
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US';
+  if (EN_VOICE) u.voice = EN_VOICE;
+  u.rate = rate || 1;
+  speechSynthesis.speak(u);
 }
 // 例文の和訳（vocab_ja.js の英文→和訳の表から引く。メモの単語など表にないものは空）
 function exampleJa(v) {
@@ -1186,9 +1215,9 @@ function renderUnknownList() {
     const v = vocabByWord(w) || {word: w, type: '', meaning: '', example: ''};
     const myEx = (vocabNotes[w] || {}).myEx || '';
     return `<div class="neta-row">
-      <div class="nr-en">${escHtml(v.word)} <span style="font-weight:400;font-size:0.75rem;color:var(--text-dim)">${escHtml(v.type || '')}</span></div>
+      <div class="nr-en">${escHtml(v.word)}<button class="say say-sm" title="発音を聞く" data-say="${escHtml(v.word)}" onclick="speakEn(this.dataset.say)">🔊</button> <span style="font-weight:400;font-size:0.75rem;color:var(--text-dim)">${escHtml(v.type || '')}</span></div>
       <div class="nr-ja" style="color:var(--green)">${escHtml(v.meaning || '')}</div>
-      ${v.example ? `<div class="nr-ja" style="font-style:italic">"${escHtml(v.example)}"</div>` : ''}
+      ${v.example ? `<div class="nr-ja" style="font-style:italic">"${escHtml(v.example)}"<button class="say say-sm" title="例文の発音を聞く" data-say="${escHtml(v.example)}" onclick="speakEn(this.dataset.say, 0.9)">🔊</button></div>` : ''}
       ${exampleJa(v) ? `<div class="nr-ja" style="font-size:0.8rem">${escHtml(exampleJa(v))}</div>` : ''}
       <textarea rows="1" style="margin:6px 0 4px;font-size:0.85rem" placeholder="自分の例文を書く（任意）" data-word="${escHtml(w)}" onchange="saveVocabNote(this.dataset.word, this.value)">${escHtml(myEx)}</textarea>
       <div class="nr-meta"><span>Hard ${(state[w] || {}).hard || 0} 回</span>
@@ -2240,7 +2269,7 @@ function renderLog() {
 function deleteEntry(id) { entries = entries.filter(e => e.id !== id); save('entries', entries); renderLog(); renderToday(); }
 
 // --- UTILS ---
-function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
 // char counters
 document.addEventListener('input', e => {
