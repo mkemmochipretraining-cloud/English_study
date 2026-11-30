@@ -541,6 +541,26 @@ window.addEventListener('error', function (e) {
   d.textContent = 'エラー: ' + e.message + ' / ' + (e.filename || '').split('/').pop() + ':' + e.lineno + '  ' + navigator.userAgent;
   (document.body || document.documentElement).appendChild(d);
 });
+
+// 更新の確認: ブラウザが古いページを覚えたままになるのを防ぐ。
+// 変更を push するときは APP_VERSION を書き換える（書き換え忘れても、自動更新されないだけで害はない）
+var APP_VERSION = '2026-11-30b';
+(function () {
+  if (!window.fetch || location.protocol === 'file:') return;
+  fetch('index.html?t=' + Date.now(), {cache: 'no-store'})
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (html) {
+      var m = html.match(/var APP_VERSION = '([^']+)'/);
+      if (!m || m[1] === APP_VERSION) return;
+      if (sessionStorage.getItem('eng_reloadedFor') === m[1]) return;   // 何度も読み直さない
+      sessionStorage.setItem('eng_reloadedFor', m[1]);
+      // ブラウザが覚えている古いファイルを新しいものに取り替えてから読み直す
+      var files = ['index.html', './', 'vocab_data.js', 'vocab_ja.js', 'quiz_data.js', 'writing_data.js', 'neta_data.js'];
+      return Promise.all(files.map(function (f) { return fetch(f, {cache: 'reload'}).catch(function () {}); }))
+        .then(function () { location.reload(); });
+    })
+    .catch(function () {});
+})();
 </script>
 <script src="vocab_data.js"></script>
 <script src="vocab_ja.js"></script>
