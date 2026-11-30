@@ -544,7 +544,7 @@ window.addEventListener('error', function (e) {
 
 // 更新の確認: ブラウザが古いページを覚えたままになるのを防ぐ。
 // 変更を push するときは APP_VERSION を書き換える（書き換え忘れても、自動更新されないだけで害はない）
-var APP_VERSION = '2026-11-30b';
+var APP_VERSION = '2026-11-30c';
 (function () {
   if (!window.fetch || location.protocol === 'file:') return;
   fetch('index.html?t=' + Date.now(), {cache: 'no-store'})
