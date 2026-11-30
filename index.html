@@ -90,6 +90,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .vocab-card .vc-meaning{font-size:1rem;color:var(--green);margin-bottom:6px;display:none}
 .vocab-card .vc-example{font-size:0.85rem;color:var(--text-dim);font-style:italic;display:none;max-width:90%}
 .vocab-card.revealed .vc-meaning,.vocab-card.revealed .vc-example{display:block}
+.vc-ex-ja{font-style:normal;color:var(--text);opacity:.8;margin-top:2px}
 .vocab-card .vc-hint{font-size:0.75rem;color:var(--text-dim);margin-top:8px}
 .vocab-card.revealed .vc-hint{display:none}
 
@@ -522,6 +523,7 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
 <nav class="bottom-nav" id="bottom-nav"></nav>
 
 <script src="vocab_data.js"></script>
+<script src="vocab_ja.js"></script>
 <script src="quiz_data.js"></script>
 <script src="writing_data.js"></script>
 <script src="neta_data.js"></script>
@@ -1121,11 +1123,16 @@ function renderVocabCard() {
     <div class="vc-word">${escHtml(v.word)}</div>
     <div class="vc-type">${escHtml(v.type)} <span class="tag ${v.cat === 'tech' ? 'tag-tech' : v.cat === 'biz' ? 'tag-biz' : v.cat === 'memo' ? 'tag-memo' : 'tag-daily'}">${v.cat}</span></div>
     <div class="vc-meaning">${escHtml(v.meaning)}</div>
-    <div class="vc-example">${v.example ? '"' + escHtml(v.example) + '"' : ''}${myEx ? '<br><span style="color:var(--accent)">自分の例文: ' + escHtml(myEx) + '</span>' : ''}</div>
+    <div class="vc-example">${v.example ? '"' + escHtml(v.example) + '"' : ''}${exampleJa(v) ? '<div class="vc-ex-ja">' + escHtml(exampleJa(v)) + '</div>' : ''}${myEx ? '<br><span style="color:var(--accent)">自分の例文: ' + escHtml(myEx) + '</span>' : ''}</div>
     <div class="vc-hint">Tap to reveal</div>
   `;
   const doneBefore = deckMode === 'today' ? total - VOCAB_DECK.length : 0;
   document.getElementById('vocab-progress').textContent = `${doneBefore + currentVocabIdx + 1} / ${total}`;
+}
+// 例文の和訳（vocab_ja.js の英文→和訳の表から引く。メモの単語など表にないものは空）
+function exampleJa(v) {
+  if (!v || !v.example) return '';
+  return v.exampleJa || (typeof VOCAB_EXAMPLE_JA !== 'undefined' && VOCAB_EXAMPLE_JA[v.example]) || '';
 }
 function revealVocab() {
   document.getElementById('vocab-card').classList.add('revealed');
@@ -1182,6 +1189,7 @@ function renderUnknownList() {
       <div class="nr-en">${escHtml(v.word)} <span style="font-weight:400;font-size:0.75rem;color:var(--text-dim)">${escHtml(v.type || '')}</span></div>
       <div class="nr-ja" style="color:var(--green)">${escHtml(v.meaning || '')}</div>
       ${v.example ? `<div class="nr-ja" style="font-style:italic">"${escHtml(v.example)}"</div>` : ''}
+      ${exampleJa(v) ? `<div class="nr-ja" style="font-size:0.8rem">${escHtml(exampleJa(v))}</div>` : ''}
       <textarea rows="1" style="margin:6px 0 4px;font-size:0.85rem" placeholder="自分の例文を書く（任意）" data-word="${escHtml(w)}" onchange="saveVocabNote(this.dataset.word, this.value)">${escHtml(myEx)}</textarea>
       <div class="nr-meta"><span>Hard ${(state[w] || {}).hard || 0} 回</span>
         <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-word="${escHtml(w)}" onclick="clearUnknown(this.dataset.word)">覚えた</button></div>
