@@ -173,6 +173,22 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .neta-views{display:flex;gap:6px;margin-bottom:10px}
 .neta-views .btn{flex:1}
 .neta-views .btn.on{background:var(--yellow);color:#fff;border-color:var(--yellow)}
+.conv-views .btn.on{background:#2f6f9f;border-color:#2f6f9f}
+.conv-help{font-size:0.8rem;color:var(--text-dim);margin-bottom:8px}
+.conv-sub{font-weight:400;font-size:0.8rem;color:var(--text-dim)}
+.conv-bar{display:flex;gap:6px;margin-bottom:10px;align-items:center}
+.conv-mis{background:#f3d6cf;color:var(--red)}
+.conv-imp{background:#dcebd2;color:var(--green)}
+.conv-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px 16px;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;margin-bottom:10px}
+.conv-card .cc-kind{font-size:0.72rem;color:var(--text-dim);margin-bottom:8px}
+.conv-card .cc-front{font-size:1.35rem;font-weight:700;line-height:1.4}
+.conv-card .cc-back{margin-top:12px;font-size:1rem;color:var(--green)}
+.conv-card .cc-note{margin-top:6px;font-size:0.82rem;color:var(--text-dim)}
+.conv-card .cc-ex{margin-top:6px;font-size:0.85rem;font-style:italic;color:var(--text-dim)}
+.conv-grade{display:flex;gap:8px}
+.conv-grade .btn{flex:1;padding:14px 0;font-size:0.95rem}
+.conv-mins{display:flex;gap:8px;margin-bottom:10px}
+.conv-mins .btn{flex:1;padding:16px 0;font-size:1rem}
 .neta-pat{padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer}
 .neta-pat.on{border-color:var(--yellow)}
 .neta-pat .np-phrase{font-weight:700}
@@ -453,6 +469,11 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
     <div class="neta-views" id="neta-views"></div>
     <div id="neta-body"></div>
   </div>
+  <div id="p-conv" class="panel">
+    <div class="panel-head" data-feature="p-conv"></div>
+    <div class="neta-views conv-views" id="conv-views"></div>
+    <div id="conv-body"></div>
+  </div>
 </div>
 
 <!-- AI Settings Modal -->
@@ -544,7 +565,7 @@ window.addEventListener('error', function (e) {
 
 // 更新の確認: ブラウザが古いページを覚えたままになるのを防ぐ。
 // 変更を push するときは APP_VERSION を書き換える（書き換え忘れても、自動更新されないだけで害はない）
-var APP_VERSION = '2026-11-30c';
+var APP_VERSION = '2026-11-30d';
 (function () {
   if (!window.fetch || location.protocol === 'file:') return;
   fetch('index.html?t=' + Date.now(), {cache: 'no-store'})
@@ -555,7 +576,7 @@ var APP_VERSION = '2026-11-30c';
       if (sessionStorage.getItem('eng_reloadedFor') === m[1]) return;   // 何度も読み直さない
       sessionStorage.setItem('eng_reloadedFor', m[1]);
       // ブラウザが覚えている古いファイルを新しいものに取り替えてから読み直す
-      var files = ['index.html', './', 'vocab_data.js', 'vocab_ja.js', 'quiz_data.js', 'writing_data.js', 'neta_data.js'];
+      var files = ['index.html', './', 'vocab_data.js', 'vocab_ja.js', 'quiz_data.js', 'writing_data.js', 'neta_data.js', 'conv.js', 'conv_ui.js'];
       return Promise.all(files.map(function (f) { return fetch(f, {cache: 'reload'}).catch(function () {}); }))
         .then(function () { location.reload(); });
     })
@@ -567,6 +588,8 @@ var APP_VERSION = '2026-11-30c';
 <script src="quiz_data.js"></script>
 <script src="writing_data.js"></script>
 <script src="neta_data.js"></script>
+<script src="conv.js"></script>
+<script src="conv_ui.js"></script>
 <script>
 // 日付は端末の現地時間で（toISOString は UTC なので日本だと朝 9 時まで前日扱いになる）
 const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
@@ -897,6 +920,8 @@ function todoItems() {
   const opt = [];
   const unk = unknownWords().length, miss = quizMissIds().length;
   if (unk) opt.push({key: 'unknown', label: 'わからなかった単語の復習', sub: '任意', done: false, state: `${unk} 語`, optional: true});
+  const convDue = typeof convAllCards === 'function' ? convPickSession(convAllCards(), convStates(), Date.now(), 15).length : 0;
+  if (convDue) opt.push({key: 'conv', label: '会話の学びの復習（通勤 5〜15 分）', sub: '任意', done: false, state: `${convDue} 枚`, optional: true});
   if (miss) opt.push({key: 'miss', label: '間違えた問題の復習', sub: '任意', done: false, state: `${miss} 問`, optional: true});
   return items.concat(opt);
 }
@@ -920,6 +945,7 @@ function todoOpen(key) {
   else if (key === 'quiz' || key === 'miss') { quizMode = key === 'quiz' ? 'daily' : 'miss'; save('quizMode', quizMode); openFeature('p-quiz'); }
   else if (key === 'grammar') { grammarMode = 'daily'; save('grammarMode', 'daily'); openFeature('p-grammar'); }
   else if (key === 'writing') { openFeature('p-writing'); const b = todayBizPrompt(); if (b) selectScenario(b.id); }
+  else if (key === 'conv') { convView = 'review'; convSession = null; openFeature('p-conv'); }
   else if (key === 'neta') { netaView = 'write'; netaPatternId = null; openFeature('p-neta'); }
   window.scrollTo(0, 0);
 }
@@ -1502,6 +1528,7 @@ const ICONS = {
   vocab:   'M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z',
   quiz:    'M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z',
   neta:    'M9 13c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm7.76-9.64l-1.68 1.69c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27zM20.07 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L20.07 16c3.9-3.89 3.91-9.95 0-14z',
+  chat:    'M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z',
   log:     'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
 };
 const FEATURES = [
@@ -1511,6 +1538,7 @@ const FEATURES = [
   {id:'p-neta',    nav:'ネタ',   label:'持ちネタ',             sub:'型で書いて、口に出す練習',     icon:'neta',    color:'var(--yellow)',   bg:'#f1e4c2'},
   {id:'p-vocab',   nav:'単語',   label:'単語フラッシュカード',   sub:'毎日新しい 50 語 + わからなかった単語',       icon:'vocab',   color:'var(--green)',    bg:'#dcebd2'},
   {id:'p-quiz',    nav:'クイズ', label:'文法クイズ',            sub:'毎日新しい 20 問 + 間違えた問題',            icon:'quiz',    color:'var(--purple)',   bg:'#e6e0f2'},
+  {id:'p-conv',    nav:'会話',   label:'会話の学び',           sub:'ChatGPT 英会話を記録して通勤中に復習', icon:'chat', color:'#2f6f9f', bg:'#d9e6f0'},
   {id:'p-log',     nav:'ログ',   label:'学習ログ',              sub:'書いた英作文の履歴',          icon:'log',     color:'var(--text-dim)', bg:'#ece3d0'},
 ];
 const HOME_FEATURE = {id:'p-home', nav:'ホーム', label:'ホーム', sub:'', icon:'home', color:'var(--accent)', bg:'#d8eadc'};
@@ -1562,6 +1590,7 @@ function openFeature(id) {
   if (id === 'p-grammar') startGrammar();
   if (id === 'p-vocab') startVocab();
   if (id === 'p-neta') renderNeta();
+  if (id === 'p-conv') renderConv();
 }
 
 // ============ GRAMMAR QUIZ ============
@@ -2311,7 +2340,7 @@ document.addEventListener('input', e => {
 
 // --- EXPORT/IMPORT ---
 function exportData() {
-  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), vocabDays: load('vocabDays',{}), vocabNotes, writeDays: load('writeDays',{}), netaDays: load('netaDays',{}), quizDays: load('quizDays',{}), quizMiss: load('quizMiss',{}), quizDaily: Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('eng_quizDaily_')).map(k => [k.slice(4), load(k.slice(4), {})])), exportedAt: new Date().toISOString()};
+  const d = {entries, memos, vocabState: load('vocabState',{}), grammarIdx: currentGrammarIdx, quizProgress: quizProgress(), netas, netaState: load('netaState',{}), vocabDays: load('vocabDays',{}), vocabNotes, writeDays: load('writeDays',{}), netaDays: load('netaDays',{}), convRecords: load('convRecords',[]), convCards: load('convCards',{}), quizDays: load('quizDays',{}), quizMiss: load('quizMiss',{}), quizDaily: Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('eng_quizDaily_')).map(k => [k.slice(4), load(k.slice(4), {})])), exportedAt: new Date().toISOString()};
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d,null,2)], {type:'application/json'}));
   a.download = `english_backup_${today()}.json`; a.click();
@@ -2332,6 +2361,8 @@ function importData() {
     if (d.writeDays) save('writeDays', d.writeDays);
     if (d.netaDays) save('netaDays', d.netaDays);
     if (d.quizMiss) save('quizMiss', d.quizMiss);
+    if (Array.isArray(d.convRecords)) save('convRecords', d.convRecords);
+    if (d.convCards) save('convCards', d.convCards);
     if (d.quizDaily) Object.entries(d.quizDaily).forEach(([k, v]) => save(k, v));
     if (d.grammarIdx != null) { currentGrammarIdx = d.grammarIdx; save('grammarIdx', currentGrammarIdx); }
     renderToday();
