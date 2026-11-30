@@ -533,6 +533,15 @@ textarea.answer-area{min-height:64px;font-size:0.9rem;margin-bottom:0}
 <!-- Bottom Nav -->
 <nav class="bottom-nav" id="bottom-nav"></nav>
 
+<script>
+// 端末で画面が出ないとき、原因を画面に出す（タブレットなどで開発者ツールが使えないため）
+window.addEventListener('error', function (e) {
+  var d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999;background:#b5432f;color:#fff;font-size:13px;padding:8px 12px;white-space:pre-wrap';
+  d.textContent = 'エラー: ' + e.message + ' / ' + (e.filename || '').split('/').pop() + ':' + e.lineno + '  ' + navigator.userAgent;
+  (document.body || document.documentElement).appendChild(d);
+});
+</script>
 <script src="vocab_data.js"></script>
 <script src="vocab_ja.js"></script>
 <script src="quiz_data.js"></script>
@@ -1143,20 +1152,23 @@ function renderVocabCard() {
 // 発音: ブラウザ内蔵の読み上げ（Web Speech API）でアメリカ英語を読む。通信なし・無料
 let EN_VOICE = null;
 function pickEnVoice() {
-  if (!('speechSynthesis' in window)) return;
+  if (!('speechSynthesis' in window) || !speechSynthesis.getVoices) return;
   const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
   // 自然に聞こえる声を優先（端末によって名前が違う）
   EN_VOICE = vs.find(v => /natural|online|google|samantha|aria|jenny/i.test(v.name)) || vs[0] || null;
 }
-if ('speechSynthesis' in window) { pickEnVoice(); speechSynthesis.onvoiceschanged = pickEnVoice; }
+// 端末によっては読み上げの準備で例外が出るので、アプリ全体が止まらないように包む
+try { if ('speechSynthesis' in window) { pickEnVoice(); speechSynthesis.onvoiceschanged = pickEnVoice; } } catch (e) { console.warn('speech init failed', e); }
 function speakEn(text, rate) {
   if (!('speechSynthesis' in window)) { alert('このブラウザは読み上げに対応していません'); return; }
-  speechSynthesis.cancel();   // 連打したら前の読み上げを止める
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US';
-  if (EN_VOICE) u.voice = EN_VOICE;
-  u.rate = rate || 1;
-  speechSynthesis.speak(u);
+  try {
+    speechSynthesis.cancel();   // 連打したら前の読み上げを止める
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    if (EN_VOICE) u.voice = EN_VOICE;
+    u.rate = rate || 1;
+    speechSynthesis.speak(u);
+  } catch (e) { alert('読み上げできませんでした: ' + e.message); }
 }
 // 例文の和訳（vocab_ja.js の英文→和訳の表から引く。メモの単語など表にないものは空）
 function exampleJa(v) {
