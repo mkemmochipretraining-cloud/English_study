@@ -13,6 +13,7 @@ const CONV_PROMPT = [
   '- Priorities: 1) everyday conversation 2) listening 3) speaking fluency 4) American workplace communication 5) business/technical English 6) grammar and vocabulary.',
   '- Use practical examples, not textbook-style explanations. Explain in Japanese where helpful.',
   '- Do not just label a sentence as wrong: explain the difference and why the corrected version sounds more natural.',
+  '- For "chunks": pick 4-8 natural sentences from this conversation (prefer the corrected / native-sounding versions) and split each into sense groups with " / ". Give Japanese for each chunk in the same order, front to back, without reordering (I am practicing understanding English in English word order).',
   '',
   'First, write a readable summary with these sections:',
   "1. Today's Conversation Summary",
@@ -39,7 +40,8 @@ const CONV_PROMPT = [
   '  "repeat": ["repeat-after-me sentence"],',
   '  "business": ["A: ... / B: ... (US workplace example)"],',
   '  "quiz": [{"q": "question", "choices": ["a", "b", "c"], "answer": "a"}],',
-  '  "next": ["recommended next step (Japanese)"]',
+  '  "next": ["recommended next step (Japanese)"],',
+  '  "chunks": [{"en": "I usually catch / the 8:15 train / to get to the office.", "ja": "私はいつも乗る / 8時15分の電車に / 会社に着くために"}]',
   '}',
 ].join('\n');
 
@@ -74,14 +76,17 @@ function renderConv() {
   const n = convRecords().length;
   const due = convPickSession(convAllCards(), convStates(), Date.now(), 15).length;
   views.innerHTML = [['add', '取り込み'], ['list', `記録（${n}）`], ['review', `復習${due ? '（' + due + '）' : ''}`]]
+    .concat([['listen', '聞き取り']])
     .map(([k, l]) => `<button class="btn btn-ghost btn-sm ${convView === k ? 'on' : ''}" onclick="convSetView('${k}')">${l}</button>`).join('');
   const body = document.getElementById('conv-body');
   if (convView === 'add') body.innerHTML = convAddHtml();
   else if (convView === 'list') body.innerHTML = convDetailId ? convDetailHtml(convDetailId) : convListHtml();
+  else if (convView === 'listen') body.innerHTML = listenSession ? listenHtml() : listenStartHtml();
   else body.innerHTML = convSession ? convReviewHtml() : convReviewStartHtml();
 }
 function convSetView(v) {
   if (convSession && v !== 'review') convSession = null;
+  if (listenSession && v !== 'listen') listenEnd();
   convView = v; convDetailId = null;
   renderConv(); window.scrollTo(0, 0);
 }

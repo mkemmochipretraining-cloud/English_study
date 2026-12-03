@@ -189,6 +189,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .conv-grade .btn{flex:1;padding:14px 0;font-size:0.95rem}
 .conv-mins{display:flex;gap:8px;margin-bottom:10px}
 .conv-mins .btn{flex:1;padding:16px 0;font-size:1rem}
+.listen-steps{display:flex;gap:4px;margin-bottom:10px;font-size:0.72rem}
+.listen-steps span{flex:1;text-align:center;padding:6px 2px;border-radius:8px;background:#efe6d2;color:var(--text-dim)}
+.listen-steps span.on{background:#2f6f9f;color:#fff;font-weight:700}
+.listen-steps span.done{background:#d9e6f0;color:#2f6f9f}
+.listen-chunk{padding:10px 12px;border-radius:10px;border:1px solid var(--border);margin-bottom:8px;cursor:pointer;transition:background .2s}
+.listen-chunk.now{background:#d9e6f0;border-color:#2f6f9f}
+.listen-chunk .lc-en{font-size:1.1rem;font-weight:600}
+.listen-chunk .lc-ja{font-size:0.9rem;color:var(--green);margin-top:2px}
 .neta-pat{padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer}
 .neta-pat.on{border-color:var(--yellow)}
 .neta-pat .np-phrase{font-weight:700}
@@ -565,7 +573,7 @@ window.addEventListener('error', function (e) {
 
 // 更新の確認: ブラウザが古いページを覚えたままになるのを防ぐ。
 // 変更を push するときは APP_VERSION を書き換える（書き換え忘れても、自動更新されないだけで害はない）
-var APP_VERSION = '2026-11-30d';
+var APP_VERSION = '2026-12-03b';
 (function () {
   if (!window.fetch || location.protocol === 'file:') return;
   fetch('index.html?t=' + Date.now(), {cache: 'no-store'})
@@ -576,7 +584,7 @@ var APP_VERSION = '2026-11-30d';
       if (sessionStorage.getItem('eng_reloadedFor') === m[1]) return;   // 何度も読み直さない
       sessionStorage.setItem('eng_reloadedFor', m[1]);
       // ブラウザが覚えている古いファイルを新しいものに取り替えてから読み直す
-      var files = ['index.html', './', 'vocab_data.js', 'vocab_ja.js', 'quiz_data.js', 'writing_data.js', 'neta_data.js', 'conv.js', 'conv_ui.js'];
+      var files = ['index.html', './', 'vocab_data.js', 'vocab_ja.js', 'quiz_data.js', 'writing_data.js', 'neta_data.js', 'conv.js', 'conv_ui.js', 'vocab_chunks.js', 'conv_listen.js'];
       return Promise.all(files.map(function (f) { return fetch(f, {cache: 'reload'}).catch(function () {}); }))
         .then(function () { location.reload(); });
     })
@@ -590,6 +598,8 @@ var APP_VERSION = '2026-11-30d';
 <script src="neta_data.js"></script>
 <script src="conv.js"></script>
 <script src="conv_ui.js"></script>
+<script src="vocab_chunks.js"></script>
+<script src="conv_listen.js"></script>
 <script>
 // 日付は端末の現地時間で（toISOString は UTC なので日本だと朝 9 時まで前日扱いになる）
 const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;

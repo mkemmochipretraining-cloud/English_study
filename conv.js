@@ -43,6 +43,13 @@ function convHash(s) {
   return h.toString(36);
 }
 
+// 「a / b / c」形式の英文と和訳を、かたまりごとの組 [[英, 日], ...] にする（チャンク聞き取り用）
+function convParseChunks(en, ja) {
+  const es = convStr(en).split('/').map(x => x.trim()).filter(Boolean);
+  const js = convStr(ja).split('/').map(x => x.trim());
+  return es.map((e, i) => [e, js[i] || '']);
+}
+
 // ChatGPT の JSON を、アプリで扱う決まった形（Record）にそろえる。欠けた項目は空にする
 function convNormalize(data, today, md) {
   const d = data || {};
@@ -69,6 +76,10 @@ function convNormalize(data, today, md) {
     quiz: convArr(d.quiz).map(x => ({q: convStr(x.q || x.question), choices: convArr(x.choices).map(convStr).filter(Boolean),
       answer: convStr(x.answer)})).filter(x => x.q),
     next: strList(d.next),
+    chunks: convArr(d.chunks).map(x => {
+      const pairs = convParseChunks(x && x.en, x && x.ja);
+      return {text: pairs.map(p => p[0]).join(' '), pairs};
+    }).filter(x => x.pairs.length),
     md: md || '',
   };
 }
@@ -134,6 +145,7 @@ function convRecordToMarkdown(rec) {
   rec.business.forEach(s => L.push('- (Business) ' + s));
   h('7. Listening Practice');
   rec.listening.forEach(x => L.push(`- ${x.text}\n  - Q: ${x.question}\n  - A: ${x.answer}`));
+  (rec.chunks || []).forEach(c => L.push(`- (Chunks) ${c.pairs.map(p => p[0]).join(' / ')}\n  - ${c.pairs.map(p => p[1]).join(' / ')}`));
   h('8. Review Quiz');
   rec.quiz.forEach(q => L.push(`- ${q.q}${q.choices.length ? ' (' + q.choices.join(' / ') + ')' : ''}\n  - 答え: ${q.answer}`));
   h('9. Recommended Next Steps');
@@ -150,5 +162,5 @@ function convSearch(records, q) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {convExtractJson, convNormalize, convCardsFromRecord, convGrade, convPickSession, convRecordToMarkdown, convSearch};
+  module.exports = {convParseChunks, convExtractJson, convNormalize, convCardsFromRecord, convGrade, convPickSession, convRecordToMarkdown, convSearch};
 }

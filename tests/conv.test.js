@@ -99,3 +99,23 @@ test('search: matches vocab ja', () => {
   assert.deepStrictEqual(C.convSearch(recs, '通勤').map(r => r.topic), ['A']);
   assert.strictEqual(C.convSearch(recs, '').length, 2);
 });
+
+test('chunks: parse slash text into pairs', () => {
+  const p = C.convParseChunks('I usually catch / the 8:15 train / to work.', '私はいつも乗る / 8時15分の電車に / 仕事へ');
+  assert.deepStrictEqual(p, [['I usually catch', '私はいつも乗る'], ['the 8:15 train', '8時15分の電車に'], ['to work.', '仕事へ']]);
+});
+
+test('chunks: uneven ja is padded, empty en gives []', () => {
+  assert.deepStrictEqual(C.convParseChunks('a / b', 'x'), [['a', 'x'], ['b', '']]);
+  assert.deepStrictEqual(C.convParseChunks('', 'x'), []);
+});
+
+test('normalize: chunks from ChatGPT json', () => {
+  const rec = C.convNormalize({topic: 'T', chunks: [
+    {en: 'I usually catch / the 8:15 train.', ja: '私はいつも乗る / 8時15分の電車に'},
+    {en: '', ja: ''},
+  ]}, '2026-12-03', '');
+  assert.strictEqual(rec.chunks.length, 1);
+  assert.strictEqual(rec.chunks[0].text, 'I usually catch the 8:15 train.');
+  assert.strictEqual(rec.chunks[0].pairs.length, 2);
+});
